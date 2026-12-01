@@ -17,6 +17,7 @@ fm_k_draft:     .ascii "draft"
 fm_k_pinned:    .ascii "pinned"
 fm_k_cover:     .ascii "cover"
 fm_k_category:  .ascii "category"
+fm_k_pass_sha:  .ascii "password_sha256"
 fm_v_true:      .ascii "true"
 fm_v_one:       .ascii "1"
 
@@ -28,8 +29,49 @@ tag_ol_open:    .ascii "<ol>\n"
 tag_ol_close:   .ascii "</ol>\n"
 tag_li_open:    .ascii "<li>"
 tag_li_close:   .ascii "</li>\n"
+tag_li_task0:   .ascii "<li class=\"task-item\"><span class=\"task-box\" aria-hidden=\"true\"></span>"
+.equ tag_li_task0_len, . - tag_li_task0
+tag_li_task1:   .ascii "<li class=\"task-item is-done\"><span class=\"task-box\" aria-hidden=\"true\">✓</span>"
+.equ tag_li_task1_len, . - tag_li_task1
 tag_bq_open:    .ascii "<blockquote><p>"
 tag_bq_close:   .ascii "</p></blockquote>\n"
+tag_co_close:   .ascii "</p></div>\n"
+.equ tag_co_close_len, . - tag_co_close
+tag_br:         .ascii "<br>"
+.equ tag_br_len, . - tag_br
+co_k_note:      .ascii "[!NOTE]"
+co_k_tip:       .ascii "[!TIP]"
+co_k_imp:       .ascii "[!IMPORTANT]"
+co_k_warn:      .ascii "[!WARNING]"
+co_k_caut:      .ascii "[!CAUTION]"
+co_h_note:      .ascii "<div class=\"md-callout is-note\"><div class=\"md-callout-title\">✦ 笔记</div><p>"
+.equ co_h_note_len, . - co_h_note
+co_h_tip:       .ascii "<div class=\"md-callout is-tip\"><div class=\"md-callout-title\">💡 小贴士</div><p>"
+.equ co_h_tip_len, . - co_h_tip
+co_h_imp:       .ascii "<div class=\"md-callout is-important\"><div class=\"md-callout-title\">📌 重要</div><p>"
+.equ co_h_imp_len, . - co_h_imp
+co_h_warn:      .ascii "<div class=\"md-callout is-warning\"><div class=\"md-callout-title\">⚠️ 注意</div><p>"
+.equ co_h_warn_len, . - co_h_warn
+co_h_caut:      .ascii "<div class=\"md-callout is-caution\"><div class=\"md-callout-title\">🔥 警示</div><p>"
+.equ co_h_caut_len, . - co_h_caut
+tag_tbl_open:   .ascii "<div class=\"md-table-wrap\"><table class=\"md-table\"><thead><tr>"
+.equ tag_tbl_open_len, . - tag_tbl_open
+tag_tbl_mid:    .ascii "</tr></thead><tbody>\n"
+.equ tag_tbl_mid_len, . - tag_tbl_mid
+tag_tbl_close:  .ascii "</tbody></table></div>\n"
+.equ tag_tbl_close_len, . - tag_tbl_close
+tag_tr_o:       .ascii "<tr>"
+tag_tr_c:       .ascii "</tr>\n"
+tag_th_o:       .ascii "<th>"
+tag_th_c:       .ascii "</th>"
+tag_td_o:       .ascii "<td>"
+tag_td_c:       .ascii "</td>"
+tag_del_o:      .ascii "<del>"
+tag_del_c:      .ascii "</del>"
+tag_sp_o:       .ascii "<span class=\"md-spoiler\" tabindex=\"0\" role=\"button\" title=\"点击或悬停查看隐藏内容\">"
+.equ tag_sp_o_len, . - tag_sp_o
+tag_sp_c:       .ascii "</span>"
+.equ tag_sp_c_len, . - tag_sp_c
 tag_pre_open:   .ascii "<pre><code"
 tag_pre_cls:    .ascii " class=\"lang-"
 tag_pre_end:    .ascii "\">"
@@ -418,7 +460,7 @@ parse_frontmatter:
     mov ecx, 6
     call xslice_eq_ci
     test eax, eax
-    jz .Lpf_kv_done
+    jz .Lpf_k_pass
     mov rdi, [rsp + 8]
     mov rsi, [rsp + 0]
     lea rdx, [rip + fm_v_true]
@@ -435,6 +477,60 @@ parse_frontmatter:
     jz .Lpf_kv_done
 .Lpf_set_pin:
     mov qword ptr [r14 + POST_PINNED], 1
+    jmp .Lpf_kv_done
+
+.Lpf_k_pass:
+    mov rdi, [rsp + 24]
+    mov rsi, [rsp + 16]
+    lea rdx, [rip + fm_k_pass_sha]
+    mov ecx, 15
+    call xslice_eq_ci
+    test eax, eax
+    jz .Lpf_kv_done
+    cmp qword ptr [rsp + 0], 64
+    jne .Lpf_kv_done
+    # Validate all 64 bytes are hex digits [0-9a-fA-F]
+    mov rdi, [rsp + 8]
+    xor ecx, ecx
+.Lpf_hex_chk:
+    cmp ecx, 64
+    jae .Lpf_hex_ok
+    movzx eax, byte ptr [rdi + rcx]
+    cmp al, '0'
+    jb .Lpf_kv_done
+    cmp al, '9'
+    jbe .Lpf_hex_next
+    or al, 0x20
+    cmp al, 'a'
+    jb .Lpf_kv_done
+    cmp al, 'f'
+    ja .Lpf_kv_done
+.Lpf_hex_next:
+    inc ecx
+    jmp .Lpf_hex_chk
+.Lpf_hex_ok:
+    mov rdi, [rsp + 8]
+    mov esi, 64
+    call arena_dup
+    test rax, rax
+    jz .Lpf_kv_done
+    xor ecx, ecx
+.Lpf_hex_lc:
+    cmp ecx, 64
+    jae .Lpf_hex_store
+    mov dl, [rax + rcx]
+    cmp dl, 'A'
+    jb .Lpf_hex_lcn
+    cmp dl, 'F'
+    ja .Lpf_hex_lcn
+    or dl, 0x20
+    mov [rax + rcx], dl
+.Lpf_hex_lcn:
+    inc ecx
+    jmp .Lpf_hex_lc
+.Lpf_hex_store:
+    mov [r14 + POST_PASS_PTR], rax
+    mov qword ptr [r14 + POST_PASS_LEN], 64
 
 .Lpf_kv_done:
     add rsp, 32
@@ -591,7 +687,7 @@ md_render_inline:
 .Lmi_chk_bold:
     # 2) Bold **...**
     cmp al, '*'
-    jne .Lmi_chk_img
+    jne .Lmi_chk_del
     lea rcx, [rbx + 3]
     cmp rcx, r13
     jae .Lmi_chk_em
@@ -611,6 +707,9 @@ md_render_inline:
     inc r15
     jmp .Lmi_bscan
 .Lmi_bgot:
+    lea rcx, [rbx + 2]
+    cmp r15, rcx
+    jbe .Lmi_chk_em
     mov rdi, r14
     lea rsi, [rip + tag_str_o]
     mov edx, 8
@@ -656,6 +755,90 @@ md_render_inline:
     pop rax
     add rbx, rax
     add rbx, 2
+    jmp .Lmi_loop
+
+.Lmi_chk_del:
+    # 3b) Strikethrough ~~...~~
+    cmp al, '~'
+    jne .Lmi_chk_spoiler
+    lea rcx, [rbx + 4]
+    cmp rcx, r13
+    ja .Lmi_plain
+    cmp byte ptr [r12 + rbx + 1], '~'
+    jne .Lmi_plain
+    lea r15, [rbx + 2]
+.Lmi_dscan:
+    lea rcx, [r15 + 1]
+    cmp rcx, r13
+    jae .Lmi_plain
+    cmp byte ptr [r12 + r15], '~'
+    jne .Lmi_dnext
+    cmp byte ptr [r12 + r15 + 1], '~'
+    je .Lmi_dgot
+.Lmi_dnext:
+    inc r15
+    jmp .Lmi_dscan
+.Lmi_dgot:
+    lea rcx, [rbx + 2]
+    cmp r15, rcx
+    jbe .Lmi_plain
+    mov rdi, r14
+    lea rsi, [rip + tag_del_o]
+    mov edx, 5
+    call sb_mem
+    lea rdi, [r12 + rbx + 2]
+    mov rsi, r15
+    sub rsi, rbx
+    sub rsi, 2
+    mov rdx, r14
+    call md_render_inline
+    mov rdi, r14
+    lea rsi, [rip + tag_del_c]
+    mov edx, 6
+    call sb_mem
+    lea rbx, [r15 + 2]
+    jmp .Lmi_loop
+
+.Lmi_chk_spoiler:
+    # 3c) Anime Spoiler Blackout ||...||
+    cmp al, '|'
+    jne .Lmi_chk_img
+    lea rcx, [rbx + 4]
+    cmp rcx, r13
+    ja .Lmi_plain
+    cmp byte ptr [r12 + rbx + 1], '|'
+    jne .Lmi_plain
+    lea r15, [rbx + 2]
+.Lmi_spscan:
+    lea rcx, [r15 + 1]
+    cmp rcx, r13
+    jae .Lmi_plain
+    cmp byte ptr [r12 + r15], '|'
+    jne .Lmi_spnext
+    cmp byte ptr [r12 + r15 + 1], '|'
+    je .Lmi_spgot
+.Lmi_spnext:
+    inc r15
+    jmp .Lmi_spscan
+.Lmi_spgot:
+    lea rcx, [rbx + 2]
+    cmp r15, rcx
+    jbe .Lmi_plain
+    mov rdi, r14
+    lea rsi, [rip + tag_sp_o]
+    mov edx, tag_sp_o_len
+    call sb_mem
+    lea rdi, [r12 + rbx + 2]
+    mov rsi, r15
+    sub rsi, rbx
+    sub rsi, 2
+    mov rdx, r14
+    call md_render_inline
+    mov rdi, r14
+    lea rsi, [rip + tag_sp_c]
+    mov edx, tag_sp_c_len
+    call sb_mem
+    lea rbx, [r15 + 2]
     jmp .Lmi_loop
 
 .Lmi_chk_img:
@@ -850,7 +1033,164 @@ md_render_inline:
     ret
 
 # --- Block-level Markdown -> HTML ---
-# States: 0=NONE, 1=PARA, 2=UL, 3=OL, 4=BQ, 5=CODE
+# States: 0=NONE, 1=PARA, 2=UL, 3=OL, 4=BQ, 5=CODE, 6=CALLOUT, 7=TABLE
+
+# is_table_sep(rdi=ptr, rsi=len) -> eax=1 if valid markdown table separator line (|---|---|)
+is_table_sep:
+    push rbx
+    push r12
+    push r13
+    call trim_ws
+    mov r12, rax
+    mov r13, rdx
+    cmp r13, 3
+    jb .Lits_no
+    xor ebx, ebx
+    xor ecx, ecx          # has_dash
+    xor r8d, r8d          # has_pipe
+.Lits_loop:
+    cmp rbx, r13
+    jae .Lits_end
+    movzx eax, byte ptr [r12 + rbx]
+    cmp al, '-'
+    je .Lits_dash
+    cmp al, '|'
+    je .Lits_pipe
+    cmp al, ':'
+    je .Lits_next
+    cmp al, ' '
+    je .Lits_next
+    cmp al, 9
+    je .Lits_next
+    jmp .Lits_no
+.Lits_dash:
+    mov ecx, 1
+    jmp .Lits_next
+.Lits_pipe:
+    mov r8d, 1
+.Lits_next:
+    inc rbx
+    jmp .Lits_loop
+.Lits_end:
+    test ecx, ecx
+    jz .Lits_no
+    test r8d, r8d
+    jz .Lits_no
+    mov eax, 1
+    jmp .Lits_ret
+.Lits_no:
+    xor eax, eax
+.Lits_ret:
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+# md_emit_table_cells(rdi=line_ptr, rsi=line_len, rdx=&out_sb, ecx=is_th)
+md_emit_table_cells:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 24           # [rsp+0]=is_th, [rsp+8]=in_code, [rsp+16]=cell_start
+    mov [rsp + 0], rcx
+    mov r14, rdx
+    call trim_ws
+    mov r12, rax
+    mov r13, rdx
+    test r13, r13
+    jz .Lmtc_done
+    cmp byte ptr [r12], '|'
+    jne .Lmtc_trim_end
+    inc r12
+    dec r13
+.Lmtc_trim_end:
+    test r13, r13
+    jz .Lmtc_done
+    cmp byte ptr [r12 + r13 - 1], '|'
+    jne .Lmtc_go
+    # Do not strip trailing '|' if it belongs to a closing '||' spoiler (unless '|||')
+    cmp r13, 2
+    jb .Lmtc_strip_end
+    cmp byte ptr [r12 + r13 - 2], '|'
+    jne .Lmtc_strip_end
+    cmp r13, 3
+    jb .Lmtc_go
+    cmp byte ptr [r12 + r13 - 3], '|'
+    jne .Lmtc_go
+.Lmtc_strip_end:
+    dec r13
+.Lmtc_go:
+    mov qword ptr [rsp + 8], 0
+    mov qword ptr [rsp + 16], 0
+    xor ebx, ebx
+.Lmtc_scan:
+    cmp rbx, r13
+    jae .Lmtc_flush
+    movzx eax, byte ptr [r12 + rbx]
+    cmp al, '`'
+    jne .Lmtc_chk_pipe
+    xor qword ptr [rsp + 8], 1
+    inc rbx
+    jmp .Lmtc_scan
+.Lmtc_chk_pipe:
+    cmp qword ptr [rsp + 8], 0
+    jne .Lmtc_adv
+    cmp al, '|'
+    jne .Lmtc_adv
+    # Ignore || anime spoiler marker inside a table cell
+    lea rcx, [rbx + 1]
+    cmp rcx, r13
+    jae .Lmtc_flush
+    cmp byte ptr [r12 + rbx + 1], '|'
+    jne .Lmtc_flush
+    add rbx, 2
+    jmp .Lmtc_scan
+.Lmtc_adv:
+    inc rbx
+    jmp .Lmtc_scan
+.Lmtc_flush:
+    # Emit cell [cell_start .. rbx)
+    mov r15, [rsp + 16]
+    cmp qword ptr [rsp + 0], 0
+    je .Lmtc_td_o
+    mov rdi, r14; lea rsi, [rip + tag_th_o]; mov edx, 4; call sb_mem
+    jmp .Lmtc_body
+.Lmtc_td_o:
+    mov rdi, r14; lea rsi, [rip + tag_td_o]; mov edx, 4; call sb_mem
+.Lmtc_body:
+    lea rdi, [r12 + r15]
+    mov rsi, rbx
+    sub rsi, r15
+    call trim_ws
+    mov rdi, rax
+    mov rsi, rdx
+    mov rdx, r14
+    call md_render_inline
+    cmp qword ptr [rsp + 0], 0
+    je .Lmtc_td_c
+    mov rdi, r14; lea rsi, [rip + tag_th_c]; mov edx, 5; call sb_mem
+    jmp .Lmtc_next
+.Lmtc_td_c:
+    mov rdi, r14; lea rsi, [rip + tag_td_c]; mov edx, 5; call sb_mem
+.Lmtc_next:
+    cmp rbx, r13
+    jae .Lmtc_done
+    inc rbx
+    mov [rsp + 16], rbx
+    jmp .Lmtc_scan
+.Lmtc_done:
+    add rsp, 24
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    pop rbp
+    ret
 
 # close_block(rdi=&state_var, rsi=&sb)
 close_block:
@@ -868,6 +1208,10 @@ close_block:
     je .Lcb_bq
     cmp rax, 5
     je .Lcb_code
+    cmp rax, 6
+    je .Lcb_co
+    cmp rax, 7
+    je .Lcb_tbl
     pop r12
     ret
 .Lcb_p:
@@ -880,6 +1224,10 @@ close_block:
     mov rdi, rsi; lea rsi, [rip + tag_bq_close];  mov edx, 18; call sb_mem; pop r12; ret
 .Lcb_code:
     mov rdi, rsi; lea rsi, [rip + tag_pre_close]; mov edx, 14; call sb_mem; pop r12; ret
+.Lcb_co:
+    mov rdi, rsi; lea rsi, [rip + tag_co_close];  mov edx, tag_co_close_len; call sb_mem; pop r12; ret
+.Lcb_tbl:
+    mov rdi, rsi; lea rsi, [rip + tag_tbl_close]; mov edx, tag_tbl_close_len; call sb_mem; pop r12; ret
 
 # md_to_html(rdi=md_ptr, rsi=md_len, rdx=&out_sb)
 .globl md_to_html
@@ -891,7 +1239,7 @@ md_to_html:
     push r13
     push r14
     push r15
-    sub rsp, 32           # [rsp+0]=state, [rsp+8]=heading_seq, [rsp+16]=cur_off
+    sub rsp, 40           # [rsp+0]=state, [rsp+8]=heading_seq, [rsp+16]=cur_off, [rsp+24]=co_has_body
 
     mov r12, rdi          # md_ptr
     mov r13, rsi          # md_len
@@ -899,6 +1247,7 @@ md_to_html:
     mov qword ptr [rsp + 0], 0
     mov qword ptr [rsp + 8], 0
     mov qword ptr [rsp + 16], 0
+    mov qword ptr [rsp + 24], 0
 
 .Lmd_line_loop:
     mov rbx, [rsp + 16]
@@ -1108,9 +1457,104 @@ md_to_html:
 
 .Lmd_chk_bq:
     cmp byte ptr [rbx], '>'
-    jne .Lmd_chk_ul
+    jne .Lmd_chk_tbl
+    cmp qword ptr [rsp + 0], 6
+    je .Lmd_co_cont
     cmp qword ptr [rsp + 0], 4
     je .Lmd_bq_cont
+    # Fresh '>' line: check GitHub-style callout markers [!NOTE]/[TIP]/[IMPORTANT]/[WARNING]/[CAUTION]
+    lea rdi, [rbx + 1]
+    mov rsi, r15
+    dec rsi
+    call trim_ws
+    mov [rsp + 32], rax   # trimmed text ptr
+    push rdx              # [rsp+0]=trimmed text len (stack shifted by +8!)
+
+    cmp rdx, 7
+    jb .Lmd_co_chk_tip
+    mov rdi, [rsp + 40]; mov esi, 7; lea rdx, [rip + co_k_note]; mov ecx, 7; call xslice_eq_ci
+    test eax, eax; jz .Lmd_co_chk_tip
+    lea r8, [rip + co_h_note]; mov r9d, co_h_note_len; mov ecx, 7; jmp .Lmd_co_open
+.Lmd_co_chk_tip:
+    cmp qword ptr [rsp + 0], 6
+    jb .Lmd_co_chk_imp
+    mov rdi, [rsp + 40]; mov esi, 6; lea rdx, [rip + co_k_tip]; mov ecx, 6; call xslice_eq_ci
+    test eax, eax; jz .Lmd_co_chk_imp
+    lea r8, [rip + co_h_tip]; mov r9d, co_h_tip_len; mov ecx, 6; jmp .Lmd_co_open
+.Lmd_co_chk_imp:
+    cmp qword ptr [rsp + 0], 12
+    jb .Lmd_co_chk_warn
+    mov rdi, [rsp + 40]; mov esi, 12; lea rdx, [rip + co_k_imp]; mov ecx, 12; call xslice_eq_ci
+    test eax, eax; jz .Lmd_co_chk_warn
+    lea r8, [rip + co_h_imp]; mov r9d, co_h_imp_len; mov ecx, 12; jmp .Lmd_co_open
+.Lmd_co_chk_warn:
+    cmp qword ptr [rsp + 0], 10
+    jb .Lmd_co_chk_caut
+    mov rdi, [rsp + 40]; mov esi, 10; lea rdx, [rip + co_k_warn]; mov ecx, 10; call xslice_eq_ci
+    test eax, eax; jz .Lmd_co_chk_caut
+    lea r8, [rip + co_h_warn]; mov r9d, co_h_warn_len; mov ecx, 10; jmp .Lmd_co_open
+.Lmd_co_chk_caut:
+    cmp qword ptr [rsp + 0], 10
+    jb .Lmd_bq_normal_open
+    mov rdi, [rsp + 40]; mov esi, 10; lea rdx, [rip + co_k_caut]; mov ecx, 10; call xslice_eq_ci
+    test eax, eax; jz .Lmd_bq_normal_open
+    lea r8, [rip + co_h_caut]; mov r9d, co_h_caut_len; mov ecx, 10
+
+.Lmd_co_open:
+    # r8=open_html, r9=open_len, rcx=marker_len; stack has [rsp+0]=tlen
+    pop rdx
+    push rcx
+    push rdx
+    push r8
+    push r9
+    lea rdi, [rsp + 32]   # &state
+    mov rsi, r14
+    call close_block
+    mov qword ptr [rsp + 32], 6
+    mov qword ptr [rsp + 56], 0   # co_has_body = 0
+    pop rdx
+    pop rsi
+    mov rdi, r14
+    call sb_mem
+    pop rdx               # tlen
+    pop rcx               # marker_len
+    mov rax, [rsp + 32]   # tptr
+    add rax, rcx
+    sub rdx, rcx
+    mov rdi, rax
+    mov rsi, rdx
+    call trim_ws
+    test rdx, rdx
+    jz .Lmd_line_loop
+    mov qword ptr [rsp + 24], 1
+    mov rdi, rax
+    mov rsi, rdx
+    mov rdx, r14
+    call md_render_inline
+    jmp .Lmd_line_loop
+
+.Lmd_co_cont:
+    lea rdi, [rbx + 1]
+    mov rsi, r15
+    dec rsi
+    call trim_ws
+    test rdx, rdx
+    jz .Lmd_line_loop
+    push rax
+    push rdx
+    cmp qword ptr [rsp + 40], 0   # co_has_body
+    je .Lmd_co_cont_emit
+    mov rdi, r14; lea rsi, [rip + tag_br]; mov edx, tag_br_len; call sb_mem
+.Lmd_co_cont_emit:
+    mov qword ptr [rsp + 40], 1
+    pop rsi
+    pop rdi
+    mov rdx, r14
+    call md_render_inline
+    jmp .Lmd_line_loop
+
+.Lmd_bq_normal_open:
+    pop rdx
     lea rdi, [rsp + 0]
     mov rsi, r14
     call close_block
@@ -1133,6 +1577,73 @@ md_to_html:
     mov rsi, rdx
     mov rdx, r14
     call md_render_inline
+    jmp .Lmd_line_loop
+
+.Lmd_chk_tbl:
+    # Markdown Table: state==7 continuation OR line containing '|' followed by separator line
+    cmp qword ptr [rsp + 0], 7
+    jne .Lmd_tbl_try_start
+    mov rdi, rbx
+    mov rsi, r15
+    mov edx, '|'
+    call xmemchr
+    cmp rax, -1
+    je .Lmd_chk_ul
+    mov rdi, r14; lea rsi, [rip + tag_tr_o]; mov edx, 4; call sb_mem
+    mov rdi, rbx; mov rsi, r15; mov rdx, r14; xor ecx, ecx; call md_emit_table_cells
+    mov rdi, r14; lea rsi, [rip + tag_tr_c]; mov edx, 6; call sb_mem
+    jmp .Lmd_line_loop
+
+.Lmd_tbl_try_start:
+    mov rdi, rbx
+    mov rsi, r15
+    mov edx, '|'
+    call xmemchr
+    cmp rax, -1
+    je .Lmd_chk_ul
+    # Peek next line in [r12 + cur_off .. r13) to see if it is a valid table separator
+    mov r8, [rsp + 16]    # cur_off
+    cmp r8, r13
+    jae .Lmd_chk_ul
+    lea rdi, [r12 + r8]
+    mov rsi, r13
+    sub rsi, r8
+    mov edx, 10
+    push r8
+    call xmemchr
+    pop r8
+    cmp rax, -1
+    jne .Lmd_tbl_p_nl
+    mov r9, r13
+    sub r9, r8
+    mov r10, r13          # next_off after sep
+    jmp .Lmd_tbl_p_cr
+.Lmd_tbl_p_nl:
+    mov r9, rax
+    lea r10, [r8 + rax + 1]
+.Lmd_tbl_p_cr:
+    lea rdi, [r12 + r8]
+    mov rsi, r9
+    test rsi, rsi
+    jz .Lmd_chk_ul
+    cmp byte ptr [rdi + rsi - 1], 13
+    jne .Lmd_tbl_p_chk
+    dec rsi
+.Lmd_tbl_p_chk:
+    push r10
+    call is_table_sep
+    pop r10
+    test eax, eax
+    jz .Lmd_chk_ul
+    # Confirmed table! Consume separator line and open table
+    mov [rsp + 16], r10
+    lea rdi, [rsp + 0]
+    mov rsi, r14
+    call close_block
+    mov qword ptr [rsp + 0], 7
+    mov rdi, r14; lea rsi, [rip + tag_tbl_open]; mov edx, tag_tbl_open_len; call sb_mem
+    mov rdi, rbx; mov rsi, r15; mov rdx, r14; mov ecx, 1; call md_emit_table_cells
+    mov rdi, r14; lea rsi, [rip + tag_tbl_mid]; mov edx, tag_tbl_mid_len; call sb_mem
     jmp .Lmd_line_loop
 
 .Lmd_chk_ul:
@@ -1171,15 +1682,47 @@ md_to_html:
     mov edx, 5
     call sb_mem
 .Lmd_ul_item:
-    mov rdi, r14
-    lea rsi, [rip + tag_li_open]
-    mov edx, 4
-    call sb_mem
     pop rcx
-    lea rdi, [rbx + rcx + 2]
-    mov rsi, r15
-    sub rsi, rcx
-    sub rsi, 2
+    lea r8, [rbx + rcx + 2]
+    mov r9, r15
+    sub r9, rcx
+    sub r9, 2
+    # Task list check: "[ ] " or "[x] " / "[X] "
+    cmp r9, 4
+    jb .Lmd_ul_plain_li
+    cmp byte ptr [r8 + 0], '['
+    jne .Lmd_ul_plain_li
+    cmp byte ptr [r8 + 2], ']'
+    jne .Lmd_ul_plain_li
+    cmp byte ptr [r8 + 3], ' '
+    jne .Lmd_ul_plain_li
+    movzx eax, byte ptr [r8 + 1]
+    cmp al, ' '
+    je .Lmd_ul_task0
+    cmp al, 'x'
+    je .Lmd_ul_task1
+    cmp al, 'X'
+    je .Lmd_ul_task1
+    jmp .Lmd_ul_plain_li
+.Lmd_ul_task0:
+    push r8; push r9
+    mov rdi, r14; lea rsi, [rip + tag_li_task0]; mov edx, tag_li_task0_len; call sb_mem
+    pop r9; pop r8
+    add r8, 4; sub r9, 4
+    jmp .Lmd_ul_emit
+.Lmd_ul_task1:
+    push r8; push r9
+    mov rdi, r14; lea rsi, [rip + tag_li_task1]; mov edx, tag_li_task1_len; call sb_mem
+    pop r9; pop r8
+    add r8, 4; sub r9, 4
+    jmp .Lmd_ul_emit
+.Lmd_ul_plain_li:
+    push r8; push r9
+    mov rdi, r14; lea rsi, [rip + tag_li_open]; mov edx, 4; call sb_mem
+    pop r9; pop r8
+.Lmd_ul_emit:
+    mov rdi, r8
+    mov rsi, r9
     mov rdx, r14
     call md_render_inline
     mov rdi, r14
@@ -1267,7 +1810,7 @@ md_to_html:
     lea rdi, [rsp + 0]
     mov rsi, r14
     call close_block
-    add rsp, 32
+    add rsp, 40
     pop r15
     pop r14
     pop r13

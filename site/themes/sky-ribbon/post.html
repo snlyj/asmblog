@@ -6,6 +6,7 @@
       <div class="article-crumb">
         <a href="/">&larr; 返回晴空首页</a>
         {{#pinned}}<span class="pin-badge">📌 置顶</span>{{/pinned}}
+        {{#is_locked}}<span class="lock-badge">🔒 私密加密</span>{{/is_locked}}
         {{#category}}<a class="cat-badge" href="/category/{{ category }}/">✦ {{ category }}</a>{{/category}}
         <div class="font-size-ctrl" role="group" aria-label="正文字号调节">
           <button type="button" class="font-btn" data-font-size="sm" title="紧凑字号">A-</button>
@@ -25,6 +26,20 @@
       <div class="tag-row">{{{ tags_html }}}</div>
     </header>
 
+    {{#locked_view}}
+    <section id="post-lock-card" class="post-lock-card" data-lock-slug="{{ slug }}" aria-label="加密文章解锁">
+      <div class="post-lock-icon" aria-hidden="true">🔐</div>
+      <h2 class="post-lock-title">这是一篇上了小锁的秘密笔记</h2>
+      <p class="post-lock-desc">输入博主设定的访问密码即可立即解锁阅读全文（仅解锁当前文章，24 小时有效）✦</p>
+      <form id="post-unlock-form" class="post-lock-form">
+        <input id="post-unlock-input" class="post-lock-input" type="password" placeholder="请输入访问密码..." autocomplete="current-password" required>
+        <button id="post-unlock-btn" class="post-lock-btn" type="submit">解锁阅读 ✦</button>
+      </form>
+      <p id="post-unlock-err" class="post-lock-err" role="alert"></p>
+    </section>
+    {{/locked_view}}
+
+    {{^locked_view}}
     {{#cover}}
     <figure class="article-cover-wrap">
       <img class="article-cover" src="{{ cover }}" alt="{{ title }}" fetchpriority="high" decoding="async">
@@ -48,6 +63,7 @@
         <button id="share-post-btn" class="share-btn" type="button">🔗 复制链接</button>
       </div>
     </footer>
+    {{/locked_view}}
   </article>
 
   <nav class="post-nav reveal" aria-label="Adjacent Posts">
@@ -57,6 +73,7 @@
 
   <section id="related-posts" class="related-card reveal hidden" aria-label="相关文章推荐"></section>
 
+  {{^locked_view}}
   {{#giscus_repo}}
   <section id="comments-card" class="comments-card reveal"
            data-repo="{{ giscus_repo }}"
@@ -73,4 +90,5 @@
     </div>
   </section>
   {{/giscus_repo}}
+  {{/locked_view}}
 </div>

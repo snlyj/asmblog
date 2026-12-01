@@ -2,7 +2,7 @@
   <section class="page-head-card reveal">
     <div class="ribbon-corner" aria-hidden="true"><span>★</span></div>
     <span class="candy-badge candy-pink">✦ CATEGORY</span>
-    <h1>{{ active_cat }}</h1>
+    <h1>{{ active_category }}</h1>
     <p class="muted"><a href="/">&larr; 返回晴空首页</a></p>
   </section>
 
@@ -25,6 +25,7 @@
       <div class="post-body">
         <div class="post-meta">
           {{#pinned}}<span class="pin-badge">📌 置顶</span>{{/pinned}}
+          {{#is_locked}}<span class="lock-badge">🔒 加密</span>{{/is_locked}}
           {{#category}}<a class="cat-badge" href="/category/{{ category }}/">✦ {{ category }}</a>{{/category}}
           <time>{{ date }}</time>
           <span class="meta-dot">✦</span>
@@ -42,7 +43,7 @@
     </article>
     {{/posts}}
     {{^posts}}
-    <div class="empty-state reveal">「{{ active_cat }}」分类下暂时还没有文章哦～</div>
+    <div class="empty-state reveal">「{{ active_category }}」分类下暂时还没有文章哦～</div>
     {{/posts}}
   </section>
 </div>

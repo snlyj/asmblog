@@ -5,8 +5,8 @@
 <h1 align="center">✦ AsmBlog — Pure x86-64 Assembly Anime Static Blog</h1>
 
 <p align="center">
-  <strong>~74 KiB 纯 x86-64 手写汇编零 <code>libc</code> 博客引擎 × 60/120fps 丝滑二次元「晴空星梦丝带」前端主题</strong><br/>
-  <em>A ~74 KiB zero-libc Linux x86-64 assembly static blog engine &amp; SSG paired with a silky anime theme, video streaming, and a hidden Author Studio.</em>
+  <strong>~89 KiB 纯 x86-64 手写汇编零 <code>libc</code> 博客引擎 × 120fps 丝滑二次元「晴空星梦丝带」前端主题</strong><br/>
+  <em>A ~89 KiB zero-libc Linux x86-64 assembly static blog engine &amp; SSG paired with a 120fps anime theme, moments timeline, curated gallery, private locked posts, video/BGM streaming, and a hidden Author Studio.</em>
 </p>
 
 <p align="center">
@@ -15,61 +15,62 @@
   <a href="https://github.com/snlyj/asmblog/releases"><img src="https://img.shields.io/github/v/release/snlyj/asmblog?style=flat-square&color=5cb8ff" alt="Release"></a>
   <img src="https://img.shields.io/badge/Arch-Linux%20x86__64-5cb8ff?style=flat-square" alt="Linux x86_64">
   <img src="https://img.shields.io/badge/libc-ZERO-ff94c2?style=flat-square" alt="Zero libc">
-  <img src="https://img.shields.io/badge/Binary-~69%20KiB-b9a4ff?style=flat-square" alt="Binary Size">
+  <img src="https://img.shields.io/badge/Binary-~89%20KiB-b9a4ff?style=flat-square" alt="Binary Size">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-ffd86b?style=flat-square" alt="MIT License"></a>
 </p>
 
 > [!TIP]
 > **🌐 在线体验 / Live Demo**：👉 **[https://jiehua.13-58-183-35.sslip.io/](https://jiehua.13-58-183-35.sslip.io/)**
-> 实际运行于纯 x86-64 `asmblog`（~74 KiB 单文件）+ Caddy 自动 HTTPS（HTTP/2 & HTTP/3），欢迎直接打开体验零白屏 PJAX 切页、双层 WebP/原图插画灯箱、在线视频流式播放、圆形水波纹昼夜模式、桌面/手机双端 60/120fps 顺滑度与站内极速搜索。
+> 实际运行于纯 x86-64 `asmblog`（~89 KiB 单文件，常驻内存 ~796 KiB）+ Caddy 自动 HTTPS（HTTP/2 & HTTP/3 QUIC + Zstd），欢迎体验亚 60ms 零白屏 PJAX 切页、双层 WebP/原图插画灯箱、碎碎念动态墙、精选画廊、加密私密日记、连续 BGM 唱片机、在线视频流式播放、圆形水波纹昼夜模式与 120fps 顺滑阅读体验。
 
 ---
 
 ## ✨ 项目简介 (Overview)
 
-**AsmBlog** 是一个为个人写作与二次元同好打造的**纯 x86-64 Linux 汇编静态博客框架**——整个服务端、Markdown 解析器、模板引擎、静态站生成器（SSG）、HTTP 206 视频流服务、SHA-256 认证与隐藏写作后台全部由手写 Intel 语法汇编构建，直接调用 Linux `syscall`，**不依赖 `glibc`、不依赖任何第三方库、不需要数据库**。
+**AsmBlog** 是一个为个人写作与二次元同好打造的**纯 x86-64 Linux 汇编博客框架**——整个服务端、流式 Markdown 解析器（含表格/防剧透黑幕/待办清单/提示卡片）、模板引擎、静态站生成器（SSG）、HTTP `206` 音视频流服务、零追踪阅读点赞引擎、POSIX `.tar` 整站备份、SHA-256 认证、私密文章加密锁与隐藏创作后台全部由手写 Intel 语法汇编构建，直接调用 Linux `syscall`，**不依赖 `glibc`、不依赖任何第三方库、不需要数据库**。
 
-- **硬核到极致的内核**：静态链接剥离后仅 **~74 KiB**，单线程 `epoll` + 零拷贝 `sendfile`（支持 HTTP `Range` / `206` 视频拖拽播放与 256 KiB 公平分片防阻塞）+ `inotify` 热重载，空闲内存 **`300 KiB`**，20 并发压测 **`2,100–2,400+ req/s`**，文件句柄零泄漏；支持 **`FROM scratch`** 极简 Docker 镜像。
-- **软萌到极致的前端**：内置二次元少女风主题 **「晴空星梦丝带 (Sky Ribbon)」**，附带原创晴空插画头图、蝴蝶结头像与 404 萌图，严格杜绝 `backdrop-filter` / `filter: blur` / `100dvh` 滚动卡顿，在手机和桌面端都能保持 60/120fps 顺滑体验。
+- **硬核到极致的内核**：静态链接剥离后仅 **~89 KiB**，单线程 `epoll` + `TCP_NODELAY` + 零拷贝 `sendfile`（支持 HTTP `Range`/`206` 音视频拖拽播放与 256 KiB 公平分片防阻塞）+ `inotify` 无停机热重载 + `madvise(MADV_DONTNEED)` 自动回收大上传页；本机 TTFB **`0.23–0.32 ms`**，线上常驻内存 **`~796 KiB`**，文件句柄零泄漏；支持 **`FROM scratch`** 极简 Docker 镜像。
+- **丝滑到极致的前端**：内置二次元少女风主题 **「晴空星梦丝带 (Sky Ribbon)」**，附带原创晴空插画头图、蝴蝶结头像与 404 萌图，严守零卡顿 CSS 契约（零 `backdrop-filter` / `filter: blur` / `100dvh` / `position: sticky`），配合单 `rAF` 合并滚动主循环、`contain: layout style` 布局隔离、悬停/触碰预取与空闲延迟加载，在手机与桌面端均可稳定 **60/120fps**。
 
 ---
 
 ## 🌟 核心特性详览 (Features)
 
-### 🎀 前台二次元体验（`sky-ribbon` 主题）
-- **PC 双列画廊网格 + 手机首屏优化**：PC 端自动对齐 `880px` 宽双列等高卡片（文章数为奇数时首页第 1 篇自动横跨两列做精选横排大卡，绝无半格留白），有封面图时自动隐藏斜丝带保证高清二次元插画完整无遮挡；手机端紧致首屏、单行横滑分类胶囊条（带渐隐提示）与纯自然文档流底部护栏。
-- **宽屏悬浮目录 + 手机折叠目录**：长文自动从标题生成目录导航——宽屏（`>= 1180px`）右侧固定悬浮并随滚动高亮当前章节，手机端默认收起为轻巧胶囊条，零滚动回流。
-- **零硬切丝滑切页（PJAX + 智能预加载 + 动态弱 ETag / 304）**：悬停链接即提前预取 HTML，所有动态页面自动计算 FNV-1a 内容哈希并支持 RFC 9110 弱 ETag / `304 Not Modified`，复访零重复下载。
-- **昼夜双模式圆形水波纹切换**：基于 View Transitions API 的扩散切换，暗黑模式自带晴空星夜微光点缀（纯静态 CSS，零帧率损耗）。
-- **零依赖高清插画灯箱（轻巧预览 + 点击秒升高清原图 + 双击 2 倍放大）**：日常浏览列表与正文自动加载极轻 WebP 预览图（首屏图片体积直降 ~85%），用户手动点击首页头图、文章封面或正文任意插画进入灯箱后，立即无感加载并切换为完整无损/高清原图（带「⏳ 加载高清原图中 → ✦ 已加载高清原图」提示），支持手机/桌面**双击放大 2x 看细节**、左右滑屏切图与一键打开原图；后台上传图文和裁剪封面/头像时会自动双份生成「WebP 预览图 + 高清原图」并用 `?orig=...` 关联。
-- **极速离线感搜索 + 星光年份归档 + 社交分享大卡片**：站内搜索支持关键词糖果高亮与热门标签快捷搜；归档页自动按年份分组；每篇文章自带 Open Graph / Twitter Card 大图元信息（发到 QQ/微信/Discord/Telegram/X 自动呈现二次元封面卡片）、代码块语言徽标、轻小说风插图图注与一键复制链接。
-- **可选零入侵评论区（Giscus）**：基于 GitHub Discussions，留空则零脚本加载保持纯粹静态；开启后仅在滚动到文章底部时懒加载，并自动跟随站点昼夜模式切换。
-- **精致小彩蛋**：点击首页头像触发软萌弹跳与星心气泡；右下角回到顶部按钮内置 SVG 实时阅读进度环；一键开关点击星光动效（带底部软萌 Toast 提示）。
+### 🎀 前台二次元与极致阅读体验（`sky-ribbon` 主题）
+- **PC 双列画廊网格 + 置顶精选大卡 + 手机首屏优化**：PC 端等高双列卡片（奇数篇时第 1 篇自动横跨两列无留白），支持文章置顶（`📌 置顶`）与加密角标（`🔒 加密`）；首页顶部自动展示最新一条碎碎念动态横幅，卡片实时展示阅读/点赞角标。
+- **丰富的纯汇编 Markdown 排版 + 零依赖代码高亮**：支持 **Markdown 表格**、**删除线**（`~~划掉~~`）、**二次元防剧透黑幕**（`||点我显字||`，支持悬停与手机点击切换）、**待办清单**（`- [x]` / `- [ ]`）、**五色提示卡片**（`> [!NOTE]` / `[!TIP]` / `[!IMPORTANT]` / `[!WARNING]` / `[!CAUTION]`），以及仅 ~2 KB 的零依赖多语言代码高亮器（按需懒执行，零外部请求）。
+- **🔒 私密 / 密码加密文章**：文章可单独设置访问密码（磁盘仅存 SHA-256 哈希）；未解锁时服务端零泄露（不输出正文 HTML、不泄露到摘要 / Open Graph / RSS / 站内搜索），前台呈现二次元秘密笔记解锁卡片，输入正确密码后签发单篇 256-bit 随机 `HttpOnly` Cookie 即时无缝解锁（改密自动令旧 Cookie 失效）。
+- **💬 碎碎念动态墙（`/moments/`）**：轻量级时间线动态，支持 1–9 图九宫格配图、心情标签筛选、置顶动态、URL 自动识别与温暖中文相对时间（`刚刚 / 3 分钟前 / 今天 / 昨天`）。
+- **🖼️ 100% 博主亲选画廊（`/gallery/`）**：绝不自动混入文章封面，仅展示博主亲自放入的作品；瀑布流排版 + 分类筛选 + 零模糊手势灯箱（双指捏合/滚轮/双击缩放、拖移、下滑关闭、轻巧 WebP 秒开 + 自动无感升级完整高清原图）。
+- **🎀 关于我与友链墙（`/about/`）& 🎵 跨页连续 BGM 唱片机**：个人简介、兴趣标签、社交链接与二次元友链墙；挂载于 PJAX 舞台外的左下角星梦唱片机，切页音乐不中断（绝不自动播放，与正文视频播放智能互斥暂停）。
+- **♥ 零追踪阅读量与点赞**：纯内存计数 + 原子落盘 `content/stats.txt`，不引入任何第三方统计脚本，带点赞心形弹跳动效与 60 秒限速防刷。
+- **丝滑交互细节**：亚 60ms 零闪烁 PJAX（支持悬停/触碰预取、连点防白屏、`scrollMemo` 滚动位置恢复与短 TTL 内存缓存）、宽屏悬浮目录 + 手机上滑目录抽屉、正文字号调节（`A- / A / A+`）、长文断点续读提醒条、相关文章推荐、`Ctrl+K` / `/` 全局命令搜索（含页面快捷直达）、`[` / `]` 键盘翻篇、圆形水波纹昼夜模式、PWA 主屏安装（`manifest.json`）与可选懒加载 Giscus 评论区。
 
-### ✍️ 隐藏作者写作后台（前后台完全解耦）
-前台首页、导航栏、页脚及 `sitemap.xml` **均不暴露、不链接**后台入口，仅博主本人通过隐藏路径访问（默认 `/studio`，可在 `config.ini` 自定义如 `/my-secret-room`）：
-- **图文 + 视频 Markdown 写作与实时预览**：支持点击批量插图、**点击插入 MP4/WebM/MOV/OGG 视频**（1 MiB 分片流式上传，最高支持 100 MB、自动截取首帧 WebP 封面并实时显示上传进度）、直接拖拽图片或视频进编辑框、`Ctrl+V` 粘贴截图；前台原生 HTML5 `<video controls playsinline>` 在线流畅播放，底层纯汇编完整支持 **HTTP `Range` / `206 Partial Content` 零拷贝 `sendfile` 拖拽进度条**（iOS / Android / 桌面端全兼容）。
-- **交互式自由裁剪框（所见即所得）**：上传文章封面（16:9）、首页头图（16:9）或博主头像（1:1 圆形框）时自动弹出裁剪窗，支持手机**单指拖动 + 双指捏合缩放**与桌面鼠标/滚轮微调，内置「顶部对齐（露头部）」快捷按钮，再也不怕竖版二次元插画裁掉角色头部。
-- **分类管理**：自由新增或删除帖子分类（删除正在被使用的分类时自动清理文章对应标签而不删文章）。
-- **在线站点外观设置（免重启热生效）**：直接在后台修改站名、副标题、博主昵称、底部护栏文字、每页文章数、更换头像/头图、自定义隐藏后台路径与在线改密，原子写入 `config.ini` 并秒级热重载。
+### ✍️ 隐藏作者创作后台（前后台完全解耦）
+前台导航与 `sitemap.xml` **均不暴露**后台入口，仅博主通过隐藏路径访问（默认 `/studio`，支持自定义如 `/my-secret-room`）：
+- **📊 顶部站点概览小看板 & 一键发动态**：0 额外请求实时展示文章/草稿/加密数、碎碎念数、画廊作品数、累计阅读、累计获赞与媒体空间占用，点击卡片直达对应管理页；顶栏自带「⚡ 发动态」手机端一键速记入口。
+- **全功能图文视频 Markdown 编辑器**：支持批量插图、100 MB 分片视频/音频上传（自动截首帧 WebP 封面）、拖拽/`Ctrl+V` 粘贴媒体、选中文字粘贴 URL 自动变链接、一键自动提取摘要、常用标签推荐芯片、表格/黑幕/待办/提示框/删除线快捷工具栏、80ms 防抖 1:1 实时分屏预览、本地自动草稿恢复、草稿前台实时预览、单篇加密密码管理与一键置顶切换。
+- **交互式自由裁剪框 & 媒体素材库**：16:9 封面/头图与 1:1 头像手势自由裁剪（双指缩放 + 顶部防裁头快捷对齐）；可视媒体库选择器（插图/选封面/加入画廊）与全站引用扫描一键清理孤立残留文件。
+- **在线配置热生效 & 📦 一键整站 `.tar` 备份**：免重启修改站点外观、Giscus、隐藏路径、改密；纯汇编流式生成标准 POSIX `ustar` 整站 `.tar` 压缩包，浏览器原生流式下载一键冷备全部文章、动态、画廊、统计与上传媒体。
 
 ### 🔒 开源级安全加固（全纯汇编实现）
-- **密码学认证**：纯 x86-64 实现 FIPS 180-4 SHA-256 与常量时间比较 `ct_memeq`；登录时调用 `sys_getrandom` 生成 **256-bit 随机内存会话令牌**（Cookie 不存储口令哈希），登出立即服务端吊销，改密自动踢出其他设备。
-- **自动 `Secure` Cookie & 防爆破限速**：检测到 HTTPS（`X-Forwarded-Proto: https` 或 `https://` 站点地址）自动附加 `HttpOnly; SameSite=Lax; Secure`；连续输错 5 次口令自动触发 60 秒冷却锁定（`429 Too Many Requests` + `Retry-After: 60`）。
-- **严格内容与文件安全**：上传图片强制校验二进制文件头魔数（仅放行 JPG / PNG / GIF / WebP）并生成随机文件名；Markdown 渲染器自动转义原生 HTML `<script>` 并拦截 `javascript:` XSS 链接；静态文件访问开启 `O_NOFOLLOW` 并严格拦截 `../` 路径穿越。
+- **密码学认证**：纯 x86-64 FIPS 180-4 SHA-256 + 常量时间比较 `ct_memeq`；登录与私密文章解锁均调用 `sys_getrandom` 生成 **256-bit 随机内存会话令牌**，支持服务端即时吊销与改密全端失效。
+- **防爆破与自动 `Secure` Cookie**：HTTPS 环境下自动启用 `HttpOnly; SameSite=Lax; Secure`；后台登录（5 次）与加密文章解锁（8 次）均内置 60 秒冷却锁定（`429 Too Many Requests` + `Retry-After: 60`）。
+- **严格内容与文件安全**：图片/音视频魔数校验、Markdown 原生 HTML 转义与 `javascript:` XSS 拦截、静态文件 `O_NOFOLLOW` + `../` 路径穿越拦截。
 
 ---
 
 ## 📊 性能与体积实测 (Benchmarks)
 
-实测环境：AWS EC2 `2 vCPU / 908 MiB RAM`（Ubuntu Linux x86_64），Caddy HTTP/2 + HTTP/3 反代至本地 `asmblog`：
+实测环境：AWS EC2 `2 vCPU / 908 MiB RAM`（Ubuntu Linux x86_64），Caddy HTTP/2 + HTTP/3 + Zstd 反代至本地 `asmblog`：
 
 | 指标 | AsmBlog（实测值） | 传统动态博客 (PHP/Node/Python) |
 | :--- | :--- | :--- |
-| 静态可执行文件体积 | **`~74 KiB`**（零动态库依赖） | 30 MB – 200+ MB |
-| 服务端内存占用 (`VmRSS`) | 空闲 **`300 KiB`** / 压测后 **`392 KiB`** | 80 MB – 500+ MB |
-| 20 并发吞吐量（2,000 请求） | **`2,131 – 2,444 req/s`**（`2000/2000 OK`） | 100 – 800 req/s |
-| HTTPS 压缩后首屏代码体积 | HTML **`3.2 KB`** + CSS **`10.1 KB`** + JS **`7.8 KB`** ≈ **`21 KB`** | 300 KB – 2+ MB |
+| 静态可执行文件体积 | **`~89 KiB`**（零 `libc` 动态库依赖） | 30 MB – 200+ MB |
+| 线上服务端常驻内存 (`VmRSS`) | **`~796 KiB`** | 80 MB – 500+ MB |
+| 本机纯汇编 TTFB | **`0.23 – 0.32 ms`** | 15 – 150 ms |
+| 20 并发压测（2,000 请求） | **`1,000 – 2,400+ req/s`**（`2000/2000 OK`） | 100 – 800 req/s |
+| HTTPS (Zstd) 传输体积 | HTML **`3.96 KB`** + CSS **`17.7 KB`** + JS **`30.2 KB`** | 300 KB – 2+ MB |
 | Docker 运行基础层 | **`FROM scratch`** | `node` / `php-fpm` / `python` |
 | 压测后文件描述符泄漏 | **`0`** (`FDs 7 → 7`) | 视运行时而定 |
 
@@ -83,7 +84,7 @@
 git clone https://github.com/snlyj/asmblog.git
 cd asmblog
 
-# 从 GitHub Releases 下载仅 ~74 KiB 的 Linux x86_64 静态二进制
+# 从 GitHub Releases 下载仅 ~89 KiB 的 Linux x86_64 静态二进制
 curl -fsSL -o asmblog https://github.com/snlyj/asmblog/releases/latest/download/asmblog-linux-x86_64
 chmod +x asmblog
 
@@ -128,7 +129,7 @@ docker compose --profile https up -d
 ```bash
 ./asmblog new my-first-post "我的第一篇二次元笔记" -d site
 ./asmblog build -d site
-# 完整静态站点已输出到 site/dist/（含首页、分页、文章、标签、分类、搜索索引、RSS、Sitemap 与上传图片）
+# 完整静态站点已输出到 site/dist/（含首页、分页、文章、碎碎念、画廊、关于、标签、分类、搜索索引、RSS、Sitemap 与上传媒体）
 ```
 
 ---
@@ -158,8 +159,8 @@ docker compose --profile https up -d
 | `subtitle` | 首页副标题 / 个性签名 | `Pure x86-64 Assembly Anime Static Blog ✦` |
 | `author` | 博主昵称 | `Sakura` |
 | `footer_text` | 底部护栏文字（留空则隐藏） | `Made with ♡ · Powered by Pure x86-64 Assembly` |
-| `avatar_url` | 博主头像 URL（后台可 1:1 裁剪上传） | `/static/avatar.jpg?v=2` |
-| `banner_url` | 首页头图 URL（后台可 16:9 裁剪上传） | `/static/hero-banner.jpg?v=2` |
+| `avatar_url` | 博主头像 URL（后台可 1:1 裁剪上传） | `/static/avatar.webp?v=3&orig=/static/avatar.jpg` |
+| `banner_url` | 首页头图 URL（后台可 16:9 裁剪上传） | `/static/hero-banner.webp?v=3&orig=/static/hero-banner.jpg` |
 | `site_url` | 公网完整网址（用于 RSS / Sitemap） | `https://your-domain.example` |
 | `port` | 监听端口（配合 Caddy 反代推荐 `8080`） | `8080` |
 | `per_page` | 首页每页文章数 (`1–50`) | `6` |
@@ -174,26 +175,37 @@ docker compose --profile https up -d
 ---
 title: "晴空下的二次元随笔"
 slug: sunny-anime-note
-date: 2026-11-24
+date: 2026-12-01
 category: "日常随笔"
 tags: 二次元, 插画, 随笔
-cover: "/uploads/your-cover.jpg"
+cover: "/uploads/your-cover.webp?orig=/uploads/your-cover.jpg"
 summary: "记录今天喜欢的插画与心情。"
+pinned: false
+# password_sha256: <可选 64 位 SHA-256 哈希，开启单篇私密加密>
 draft: false
 ---
 
 ## 正文标题
 
-支持 **粗体**、*斜体*、`行内代码`、代码块、引用、列表以及图文插图：
+支持 **粗体**、*斜体*、~~删除线~~、||防剧透黑幕||、`行内代码`、多语言代码块、表格、待办清单、提示卡片以及图文/视频：
 
-![插画示例](/uploads/your-image.jpg)
+> [!TIP]
+> 在这里写一条高亮小贴士 ✦
+
+- [x] 完成纯汇编 Markdown 表格与黑幕渲染
+- [ ] 记录今天的番剧观后感
+
+| 项目 | 亮点 |
+| --- | --- |
+| 内核 | 纯 x86-64 零 libc 汇编 |
+| 体验 | 120fps 滚动 + 亚 60ms PJAX |
 ```
 
 ---
 
 ## 🧩 纯汇编模块架构 (`src/`)
 
-项目由 16 个结构清晰的 x86-64 Intel 语法汇编模块构成，零 C 文件、零外部库依赖：
+项目由 18 个结构清晰的 x86-64 Intel 语法汇编源码文件（含 `defs.inc`）构成，零 C 文件、零外部库依赖：
 
 | 模块 | 职责 |
 | :--- | :--- |
@@ -201,16 +213,18 @@ draft: false
 | `syscall.s` | Linux x86-64 系统调用薄封装与原子文件替换 (`write_file_atomic`) |
 | `mem.s` | 16 MiB `mmap` Bump Arena 分配器、有界缓冲区 `sbuf_t`、HTML/JSON/URL 编解码 |
 | `config.s` | `config.ini` 解析与 URL / 路径安全校验 |
-| `markdown.s` | Front-Matter 解析与流式 Markdown→HTML 渲染器（自动 XSS 清洗 + HTML5 `<video>` 视频渲染） |
+| `markdown.s` | Front-Matter 解析（含 `pinned` / `password_sha256`）与流式 Markdown→HTML（表格、删除线、黑幕、待办、提示框、XSS 清洗、`<video>`） |
 | `template.s` | 轻量 Mustache 风格模板引擎（变量转义、原样输出、条件块、循环与 Partial） |
 | `store.s` | 内存文章 / 标签 / 分类 / 模板索引与 `inotify` 无停机热重载 |
 | `http.s` | HTTP/1.1 增量解析、RFC 8259 JSON 解码（含 `\uXXXX` 代理对）、RFC 9110 弱 ETag、`Range` & Cookie |
 | `router.s` | 声明式路由表与动态 `studio_path` 匹配 |
-| `handlers.s` | 首页、分页、文章、归档、标签、分类、搜索索引、RSS、Sitemap、OG 大卡片与动态弱 ETag/304 |
-| `static.s` | `/static/*` 与 `/uploads/*` 零拷贝 `sendfile`、HTTP `Range`/`206` 视频流式传输、强 `ETag`/`304` 与隐藏文件拦截 |
+| `handlers.s` | 首页、分页、文章（含草稿预览与私密锁门禁）、碎碎念、画廊、关于、归档、标签、分类、搜索索引、RSS、Sitemap 与弱 ETag/304 |
+| `static.s` | `/static/*` 与 `/uploads/*` 零拷贝 `sendfile`、HTTP `Range`/`206` 音视频流、强 `ETag`/`304` 与路径安全拦截 |
 | `sha256.s` | 纯 x86-64 FIPS 180-4 SHA-256 与常量时间内存比较 `ct_memeq` |
-| `studio.s` | 隐藏作者后台：随机 256-bit 会话表、429 防爆破、文章/分类/外观/Giscus CRUD、魔数图片与 100MB 分片视频上传 |
-| `net_epoll.s` | 非阻塞单线程 `epoll` 事件循环、`TCP_NODELAY`、256 KiB 公平 `sendfile` 分片流式发送、优雅 `SIGTERM` 退出 |
+| `stats.s` | 零追踪内存浏览量/点赞计数、原子落盘 `content/stats.txt` 与 60 秒滑窗防刷限速 |
+| `backup.s` | 纯汇编标准 POSIX `ustar` 整站 `.tar` 流式打包与内核零拷贝 `sendfile` 下载 |
+| `studio.s` | 隐藏作者后台 & 私密文章解锁：随机 256-bit 会话/解锁令牌、429 防爆破、文章/分类/碎碎念/画廊/关于/歌单/媒体库/外观 CRUD 与 100MB 分片上传 |
+| `net_epoll.s` | 非阻塞单线程 `epoll` 事件循环、`TCP_NODELAY`、`madvise` 内存回收、256 KiB 公平 `sendfile` 分片流式发送、优雅 `SIGTERM` 退出 |
 
 ---
 
@@ -221,7 +235,7 @@ bash build.sh --strip
 python3 tests/test_all.py
 ```
 
-测试套件完整覆盖：零 `libc` ELF 验证、CLI 命令与 `hash-pass`、SSG 导出、HTTP 协议与 10x Pipeline、`ETag`/`304`、路径穿越 `403`、前端零卡顿 CSS 规则检查、`inotify` 热重载、Markdown XSS 拦截、后台随机 Token / 伪造哈希拦截 / 登出吊销 / 429 防爆破 / 自定义路径 / 外观热修改 / 图片魔数上传与文章分类 CRUD、2,000 并发压测及内存/FD 零泄漏检查。
+测试套件完整覆盖：零 `libc` ELF 验证、CLI 命令与 `hash-pass`、SSG 导出、HTTP 协议与 10x Pipeline、`ETag`/`304`、路径穿越 `403`、前端零卡顿 CSS 规则检查、`inotify` 热重载、Markdown 扩展语法（表格/黑幕/删除线/待办/提示框）与 XSS 拦截、私密加密文章零泄露/错误密码/解锁 Cookie/改密失效/SSG 保护、后台随机 Token / 429 防爆破 / 草稿预览 / 碎碎念 / 精选画廊 / 媒体库 / 浏览点赞统计 / `.tar` 整站备份、2,000 并发压测及内存/FD 零泄漏检查。
 
 ---
 

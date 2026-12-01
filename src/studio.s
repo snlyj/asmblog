@@ -6,6 +6,9 @@
 .equ MAX_SESSIONS,   16
 .equ SESS_SIZE,      72       # 64-byte ASCII hex token + 8-byte monotonic expire sec
 .equ SESS_TTL_SEC,   2592000  # 30 days
+.equ MAX_UNLOCKS,    128
+.equ UNLOCK_SIZE,    80       # 64-byte ASCII hex token + 8-byte lock_key + 8-byte expire sec
+.equ UNLOCK_TTL_SEC, 86400    # 24 hours
 .equ MAX_VIDEO_BYTES, 104857600  # 100 MiB max chunked video upload
 
 .section .bss
@@ -28,6 +31,16 @@ g_sess_rand32:       .skip 32
 g_sess_hex64:        .skip 64
 g_login_fail_cnt:    .quad 0
 g_login_lock_until:  .quad 0
+
+# Password-protected post unlock tokens & brute-force limiter
+g_unlocks:           .skip MAX_UNLOCKS * UNLOCK_SIZE
+g_unlock_next:       .quad 0
+g_unlock_fail_cnt:   .quad 0
+g_unlock_lock_until: .quad 0
+g_unlock_hex64:      .skip 64
+st_f_post_pw:        .skip 256
+st_f_post_clrpw:     .skip 32
+st_post_pwhash:      .skip 65
 
 st_f_title:     .skip 512
 st_f_slug:      .skip 256
@@ -62,6 +75,8 @@ st_tpl_name:    .ascii "studio"
 
 st_ck_name:     .ascii "asmblog_studio"
 .equ st_ck_name_len, . - st_ck_name
+ul_ck_name:     .ascii "asmblog_unlock"
+.equ ul_ck_name_len, . - ul_ck_name
 
 st_bearer_pre:  .ascii "Bearer "
 .equ st_bearer_pre_len, . - st_bearer_pre
@@ -72,6 +87,12 @@ hdr_setck_1:    .ascii "\r\nCache-Control: no-store\r\nSet-Cookie: asmblog_studi
 .equ hdr_setck_1_len, . - hdr_setck_1
 hdr_setck_2:    .ascii "; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"
 .equ hdr_setck_2_len, . - hdr_setck_2
+hdr_ulck_1:     .ascii "\r\nCache-Control: no-store\r\nSet-Cookie: asmblog_unlock="
+.equ hdr_ulck_1_len, . - hdr_ulck_1
+hdr_ulck_2:     .ascii "; Path=/post/"
+.equ hdr_ulck_2_len, . - hdr_ulck_2
+hdr_ulck_3:     .ascii "; HttpOnly; SameSite=Lax; Max-Age=86400"
+.equ hdr_ulck_3_len, . - hdr_ulck_3
 hdr_setck_sec:  .ascii "; Secure"
 .equ hdr_setck_sec_len, . - hdr_setck_sec
 hdr_clrck_1:    .ascii "\r\nCache-Control: no-store\r\nSet-Cookie: asmblog_studio=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"
@@ -100,6 +121,8 @@ jk_draft:       .ascii "draft"
 .equ jk_draft_len, . - jk_draft
 jk_pinned:      .ascii "pinned"
 .equ jk_pinned_len, . - jk_pinned
+jk_clr_pw:      .ascii "clear_password"
+.equ jk_clr_pw_len, . - jk_clr_pw
 jk_content:     .ascii "content"
 .equ jk_content_len, . - jk_content
 jk_name:        .ascii "name"
@@ -220,6 +243,8 @@ jp_8:           .ascii "\",\"draft\":"
 .equ jp_8_len, . - jp_8
 jp_8_pin:       .ascii ",\"pinned\":"
 .equ jp_8_pin_len, . - jp_8_pin
+jp_8_lock:      .ascii ",\"locked\":"
+.equ jp_8_lock_len, . - jp_8_lock
 jp_true:        .ascii "true"
 .equ jp_true_len, . - jp_true
 jp_false:       .ascii "false"
@@ -328,6 +353,8 @@ fm_s_sum:       .ascii "\nsummary: \""
 .equ fm_s_sum_len, . - fm_s_sum
 fm_s_pin_line:  .ascii "\npinned: true"
 .equ fm_s_pin_line_len, . - fm_s_pin_line
+fm_s_pass_line: .ascii "\npassword_sha256: "
+.equ fm_s_pass_line_len, . - fm_s_pass_line
 fm_s_draft_t:   .ascii "\ndraft: true\n---\n\n"
 .equ fm_s_draft_t_len, . - fm_s_draft_t
 fm_s_draft_f:   .ascii "\ndraft: false\n---\n\n"
@@ -760,8 +787,16 @@ append_post_json:
     cmp qword ptr [r13 + POST_PINNED], 0
     je .Lapj_pf
     mov rdi, r12; lea rsi, [rip + jp_true]; mov edx, jp_true_len; call sb_mem
-    jmp .Lapj_cnt
+    jmp .Lapj_lock
 .Lapj_pf:
+    mov rdi, r12; lea rsi, [rip + jp_false]; mov edx, jp_false_len; call sb_mem
+.Lapj_lock:
+    mov rdi, r12; lea rsi, [rip + jp_8_lock]; mov edx, jp_8_lock_len; call sb_mem
+    cmp qword ptr [r13 + POST_PASS_LEN], 64
+    jne .Lapj_lf
+    mov rdi, r12; lea rsi, [rip + jp_true]; mov edx, jp_true_len; call sb_mem
+    jmp .Lapj_cnt
+.Lapj_lf:
     mov rdi, r12; lea rsi, [rip + jp_false]; mov edx, jp_false_len; call sb_mem
 .Lapj_cnt:
     test r14, r14
@@ -823,8 +858,13 @@ studio_write_post_struct:
     mov rdi, rsp; mov esi, '"'; call sb_byte
 
     cmp qword ptr [r12 + POST_PINNED], 0
-    je .Lswps_chk_draft
+    je .Lswps_chk_pass
     mov rdi, rsp; lea rsi, [rip + fm_s_pin_line]; mov edx, fm_s_pin_line_len; call sb_mem
+.Lswps_chk_pass:
+    cmp qword ptr [r12 + POST_PASS_LEN], 64
+    jne .Lswps_chk_draft
+    mov rdi, rsp; lea rsi, [rip + fm_s_pass_line]; mov edx, fm_s_pass_line_len; call sb_mem
+    mov rdi, rsp; mov rsi, [r12 + POST_PASS_PTR]; mov edx, 64; call sb_mem
 .Lswps_chk_draft:
     cmp qword ptr [r12 + POST_DRAFT], 0
     je .Lswps_df
@@ -1159,7 +1199,7 @@ handle_studio_post_save:
     push r13
     push r14
     push r15
-    # 6 pushes + ret = 56 bytes -> sub rsp, 184 gives 16-byte aligned rsp
+    # 6 pushes + ret = 56 bytes -> sub rsp, 200 gives 16-byte aligned rsp
     # Layout:
     # [rsp+0..23]   sbuf
     # [rsp+24]      title_ptr,   [rsp+32]  title_len
@@ -1172,7 +1212,9 @@ handle_studio_post_save:
     # [rsp+136]     is_draft
     # [rsp+144]     content_len
     # [rsp+152]     md_total_len
-    sub rsp, 184
+    # [rsp+160]     is_pinned
+    # [rsp+168]     has_pass (1 -> write st_post_pwhash[64])
+    sub rsp, 200
 
     mov r12, rdi          # conn
     mov r13, rsi          # &req
@@ -1287,7 +1329,7 @@ handle_studio_post_save:
     mov rdi, r14; mov rsi, r15; lea rdx, [rip + jk_pinned]; mov ecx, jk_pinned_len; mov r8, rsp; call json_get_str
     lea rdi, [rip + st_f_draft]; mov rsi, [rsp + SB_LEN]; call trim_ws
     test rdx, rdx
-    jz .Lhsps_content
+    jz .Lhsps_pass
     push rax; push rdx
     mov rdi, rax; mov rsi, rdx; lea rdx, [rip + jv_true]; mov ecx, jv_true_len; call xslice_eq_ci
     pop rdx; pop rdi
@@ -1295,9 +1337,53 @@ handle_studio_post_save:
     jnz .Lhsps_is_pin
     mov rsi, rdx; lea rdx, [rip + jv_one]; mov ecx, jv_one_len; call xslice_eq
     test eax, eax
-    jz .Lhsps_content
+    jz .Lhsps_pass
 .Lhsps_is_pin:
     mov qword ptr [rsp + 160], 1
+
+.Lhsps_pass:
+    # 8c) optional password / clear_password (preserves existing hash when omitted!)
+    mov qword ptr [rsp + 168], 0
+    mov rdi, rsp; lea rsi, [rip + st_f_post_pw]; mov edx, 255; call sb_init
+    mov rdi, r14; mov rsi, r15; lea rdx, [rip + jk_pass]; mov ecx, jk_pass_len; mov r8, rsp; call json_get_str
+    lea rdi, [rip + st_f_post_pw]; mov rsi, [rsp + SB_LEN]; call trim_ws
+    test rdx, rdx
+    jz .Lhsps_chk_clrpw
+    # Hash new plaintext password -> st_post_pwhash[64]
+    mov rdi, rax
+    mov rsi, rdx
+    lea rdx, [rip + st_post_pwhash]
+    call sha256_hex
+    mov qword ptr [rsp + 168], 1
+    jmp .Lhsps_content
+.Lhsps_chk_clrpw:
+    mov rdi, rsp; lea rsi, [rip + st_f_post_clrpw]; mov edx, 31; call sb_init
+    mov rdi, r14; mov rsi, r15; lea rdx, [rip + jk_clr_pw]; mov ecx, jk_clr_pw_len; mov r8, rsp; call json_get_str
+    lea rdi, [rip + st_f_post_clrpw]; mov rsi, [rsp + SB_LEN]; call trim_ws
+    test rdx, rdx
+    jz .Lhsps_keep_pw
+    push rax; push rdx
+    mov rdi, rax; mov rsi, rdx; lea rdx, [rip + jv_true]; mov ecx, jv_true_len; call xslice_eq_ci
+    pop rdx; pop rdi
+    test eax, eax
+    jnz .Lhsps_content
+    mov rsi, rdx; lea rdx, [rip + jv_one]; mov ecx, jv_one_len; call xslice_eq
+    test eax, eax
+    jnz .Lhsps_content
+.Lhsps_keep_pw:
+    mov rdi, [rsp + 40]
+    mov rsi, [rsp + 48]
+    mov edx, 1            # include drafts
+    call store_find_post
+    test rax, rax
+    jz .Lhsps_content
+    cmp qword ptr [rax + POST_PASS_LEN], 64
+    jne .Lhsps_content
+    lea rdi, [rip + st_post_pwhash]
+    mov rsi, [rax + POST_PASS_PTR]
+    mov edx, 64
+    call xmemcpy
+    mov qword ptr [rsp + 168], 1
 
 .Lhsps_content:
     # 9) content (markdown body)
@@ -1340,8 +1426,13 @@ handle_studio_post_save:
     mov rdi, rsp; mov esi, '"'; call sb_byte
 
     cmp qword ptr [rsp + 160], 0
-    je .Lhsps_w_chk_df
+    je .Lhsps_w_chk_pw
     mov rdi, rsp; lea rsi, [rip + fm_s_pin_line]; mov edx, fm_s_pin_line_len; call sb_mem
+.Lhsps_w_chk_pw:
+    cmp qword ptr [rsp + 168], 0
+    je .Lhsps_w_chk_df
+    mov rdi, rsp; lea rsi, [rip + fm_s_pass_line]; mov edx, fm_s_pass_line_len; call sb_mem
+    mov rdi, rsp; lea rsi, [rip + st_post_pwhash]; mov edx, 64; call sb_mem
 .Lhsps_w_chk_df:
     cmp qword ptr [rsp + 136], 0
     je .Lhsps_w_df
@@ -1408,7 +1499,7 @@ handle_studio_post_save:
     call studio_send_json
 
 .Lhsps_ret:
-    add rsp, 184
+    add rsp, 200
     pop r15
     pop r14
     pop r13
@@ -3186,4 +3277,308 @@ handle_studio_media_del:
     pop r14
     pop r13
     pop r12
+    ret
+
+# =========================================================================
+# Password-Protected Private Posts: unlock tokens & POST /api/post/unlock
+# =========================================================================
+
+# post_lock_key(rdi=&post) -> rax = FNV-1a 64-bit hash(slug + ":" + pass_sha256)
+# Changing a post's password automatically invalidates all prior unlock cookies!
+post_lock_key:
+    movabs rax, 0xcbf29ce484222325
+    movabs r8, 0x100000001b3
+    mov rsi, [rdi + POST_SLUG_PTR]
+    mov rcx, [rdi + POST_SLUG_LEN]
+    xor edx, edx
+.Lplk_slug:
+    cmp rdx, rcx
+    jae .Lplk_sep
+    movzx r9d, byte ptr [rsi + rdx]
+    xor rax, r9
+    imul rax, r8
+    inc rdx
+    jmp .Lplk_slug
+.Lplk_sep:
+    xor rax, ':'
+    imul rax, r8
+    mov rsi, [rdi + POST_PASS_PTR]
+    mov rcx, [rdi + POST_PASS_LEN]
+    xor edx, edx
+.Lplk_pw:
+    cmp rdx, rcx
+    jae .Lplk_done
+    movzx r9d, byte ptr [rsi + rdx]
+    xor rax, r9
+    imul rax, r8
+    inc rdx
+    jmp .Lplk_pw
+.Lplk_done:
+    ret
+
+# unlock_create(rdi=out_64hex_ptr, rsi=lock_key_u64)
+unlock_create:
+    push rbx
+    push r12
+    push r13
+    push r14
+    sub rsp, 40           # 4 pushes + ret = 40, +40 = 80 (16B aligned)
+    mov r12, rdi
+    mov r14, rsi
+
+    lea rdi, [rip + g_sess_rand32]
+    mov esi, 32
+    xor edx, edx
+    call sys_getrandom
+    cmp rax, 32
+    je .Luc_hex
+    call mono_sec
+    mov [rip + g_sess_rand32], rax
+    call real_sec
+    mov [rip + g_sess_rand32 + 8], rax
+    movabs rcx, 0x9e3779b97f4a7c15
+    xor rax, rcx
+    mov [rip + g_sess_rand32 + 16], rax
+    rol rax, 23
+    mov [rip + g_sess_rand32 + 24], rax
+.Luc_hex:
+    mov rdi, rsp; mov rsi, r12; mov edx, 64; call sb_init
+    mov rdi, rsp; lea rsi, [rip + g_sess_rand32]; mov edx, 32; call sb_hex
+
+    call mono_sec
+    mov r13, rax          # now
+
+    xor ebx, ebx
+.Luc_find:
+    cmp rbx, MAX_UNLOCKS
+    jae .Luc_evict
+    imul rax, rbx, UNLOCK_SIZE
+    lea r8, [rip + g_unlocks]
+    cmp [r8 + rax + 72], r13
+    jbe .Luc_use
+    inc rbx
+    jmp .Luc_find
+.Luc_evict:
+    mov rbx, [rip + g_unlock_next]
+    lea rax, [rbx + 1]
+    and eax, (MAX_UNLOCKS - 1)
+    mov [rip + g_unlock_next], rax
+.Luc_use:
+    imul rax, rbx, UNLOCK_SIZE
+    lea rdi, [rip + g_unlocks]
+    add rdi, rax
+    push rdi
+    mov rsi, r12
+    mov edx, 64
+    call xmemcpy
+    pop rdi
+    mov [rdi + 64], r14
+    add r13, UNLOCK_TTL_SEC
+    mov [rdi + 72], r13
+
+    add rsp, 40
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+# post_is_unlocked(rdi=&req, rsi=&post) -> eax=1 if Studio author OR valid unlock cookie, else 0
+.globl post_is_unlocked
+post_is_unlocked:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    mov r12, rdi          # &req
+    mov r13, rsi          # &post
+
+    # Logged-in Studio author can always read locked posts
+    mov rdi, r12
+    call studio_is_authed
+    test eax, eax
+    jnz .Lpiu_yes
+
+    # Read asmblog_unlock cookie
+    mov rdi, r12
+    lea rsi, [rip + ul_ck_name]
+    mov edx, ul_ck_name_len
+    call http_cookie_get
+    test rax, rax
+    jz .Lpiu_no
+    cmp rdx, 64
+    jne .Lpiu_no
+    mov r14, rax          # cookie token ptr
+
+    mov rdi, r13
+    call post_lock_key
+    mov r15, rax          # expected lock key
+
+    call mono_sec
+    mov rbx, rax          # now
+    xor r12d, r12d        # slot idx
+.Lpiu_loop:
+    cmp r12, MAX_UNLOCKS
+    jae .Lpiu_no
+    imul rax, r12, UNLOCK_SIZE
+    lea r13, [rip + g_unlocks]
+    add r13, rax
+    cmp [r13 + 72], rbx
+    jbe .Lpiu_next
+    cmp [r13 + 64], r15
+    jne .Lpiu_next
+    mov rdi, r14
+    mov rsi, r13
+    mov edx, 64
+    call ct_memeq
+    test eax, eax
+    jnz .Lpiu_yes
+.Lpiu_next:
+    inc r12
+    jmp .Lpiu_loop
+.Lpiu_yes:
+    mov eax, 1
+    jmp .Lpiu_ret
+.Lpiu_no:
+    xor eax, eax
+.Lpiu_ret:
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+# POST /api/post/unlock  body: {"slug":"...","password":"..."}
+.globl handle_post_unlock
+handle_post_unlock:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 48           # 5 pushes + ret = 48, +48 = 96 (16B aligned)
+    mov r12, rdi          # conn
+    mov r13, rsi          # &req
+
+    call mono_sec
+    cmp rax, [rip + g_unlock_lock_until]
+    jb .Lhpu_locked
+
+    mov r14, [r13 + REQ_BODY_PTR]
+    mov r15, [r13 + REQ_BODY_LEN]
+
+    # Parse slug
+    mov rdi, rsp; lea rsi, [rip + st_f_slug]; mov edx, 255; call sb_init
+    mov rdi, r14; mov rsi, r15; lea rdx, [rip + jk_slug]; mov ecx, jk_slug_len; mov r8, rsp; call json_get_str
+    lea rdi, [rip + st_f_slug]; mov rsi, [rsp + SB_LEN]; call trim_ws
+    mov [rsp + 24], rax
+    mov [rsp + 32], rdx
+    mov rdi, rax; mov rsi, rdx; call is_safe_slug
+    test eax, eax
+    jnz .Lhpu_find
+    mov rdi, r12; lea rsi, [rip + st_400]; lea rdx, [rip + j_err_slug]; mov ecx, j_err_slug_len; xor r8d, r8d
+    call studio_send_json
+    jmp .Lhpu_ret
+
+.Lhpu_find:
+    mov rdi, [rsp + 24]
+    mov rsi, [rsp + 32]
+    xor edx, edx          # published posts only
+    call store_find_post
+    test rax, rax
+    jnz .Lhpu_chk_pass
+    mov rdi, r12; lea rsi, [rip + st_404]; lea rdx, [rip + j_err_notfound]; mov ecx, j_err_notfound_len; xor r8d, r8d
+    call studio_send_json
+    jmp .Lhpu_ret
+
+.Lhpu_chk_pass:
+    mov rbx, rax          # &post
+    cmp qword ptr [rbx + POST_PASS_LEN], 64
+    je .Lhpu_need_pw
+    # Post is not locked -> ok immediately
+    mov rdi, r12; lea rsi, [rip + st_200]; lea rdx, [rip + j_ok]; mov ecx, j_ok_len; xor r8d, r8d
+    call studio_send_json
+    jmp .Lhpu_ret
+
+.Lhpu_need_pw:
+    mov rdi, rsp; lea rsi, [rip + st_f_post_pw]; mov edx, 255; call sb_init
+    mov rdi, r14; mov rsi, r15; lea rdx, [rip + jk_pass]; mov ecx, jk_pass_len; mov r8, rsp; call json_get_str
+    lea rdi, [rip + st_f_post_pw]; mov rsi, [rsp + SB_LEN]; call trim_ws
+    test rdx, rdx
+    jnz .Lhpu_verify
+    mov rdi, r12; lea rsi, [rip + st_400]; lea rdx, [rip + j_err_nopass]; mov ecx, j_err_nopass_len; xor r8d, r8d
+    call studio_send_json
+    jmp .Lhpu_ret
+
+.Lhpu_verify:
+    mov rdi, rax
+    mov rsi, rdx
+    lea rdx, [rip + st_hash_buf]
+    call sha256_hex
+
+    lea rdi, [rip + st_hash_buf]
+    mov rsi, [rbx + POST_PASS_PTR]
+    mov edx, 64
+    call ct_memeq
+    test eax, eax
+    jz .Lhpu_bad
+
+    # Valid post password -> reset fail count & mint per-post HttpOnly unlock cookie!
+    mov qword ptr [rip + g_unlock_fail_cnt], 0
+    mov qword ptr [rip + g_unlock_lock_until], 0
+    mov rdi, rbx
+    call post_lock_key
+    mov rsi, rax
+    lea rdi, [rip + g_unlock_hex64]
+    call unlock_create
+
+    mov rdi, rsp; lea rsi, [rip + st_hdr_buf]; mov edx, 511; call sb_init
+    mov rdi, rsp; lea rsi, [rip + hdr_ulck_1]; mov edx, hdr_ulck_1_len; call sb_mem
+    mov rdi, rsp; lea rsi, [rip + g_unlock_hex64]; mov edx, 64; call sb_mem
+    mov rdi, rsp; lea rsi, [rip + hdr_ulck_2]; mov edx, hdr_ulck_2_len; call sb_mem
+    mov rdi, rsp; mov rsi, [rbx + POST_SLUG_PTR]; mov rdx, [rbx + POST_SLUG_LEN]; call sb_mem
+    mov rdi, rsp; lea rsi, [rip + hdr_ulck_3]; mov edx, hdr_ulck_3_len; call sb_mem
+    mov rdi, r13
+    call should_set_secure_cookie
+    test eax, eax
+    jz .Lhpu_ck_nul
+    mov rdi, rsp; lea rsi, [rip + hdr_setck_sec]; mov edx, hdr_setck_sec_len; call sb_mem
+.Lhpu_ck_nul:
+    mov rdi, rsp; xor esi, esi; call sb_byte
+
+    mov rdi, r12
+    lea rsi, [rip + st_200]
+    lea rdx, [rip + j_ok]
+    mov ecx, j_ok_len
+    lea r8, [rip + st_hdr_buf]
+    call studio_send_json
+    jmp .Lhpu_ret
+
+.Lhpu_bad:
+    inc qword ptr [rip + g_unlock_fail_cnt]
+    cmp qword ptr [rip + g_unlock_fail_cnt], 8
+    jb .Lhpu_401
+    mov qword ptr [rip + g_unlock_fail_cnt], 0
+    call mono_sec
+    add rax, 60
+    mov [rip + g_unlock_lock_until], rax
+.Lhpu_locked:
+    mov rdi, r12; lea rsi, [rip + st_429]; lea rdx, [rip + j_err_locked]; mov ecx, j_err_locked_len
+    lea r8, [rip + hdr_retry60]
+    call studio_send_json
+    jmp .Lhpu_ret
+
+.Lhpu_401:
+    mov rdi, r12; lea rsi, [rip + st_401]; lea rdx, [rip + j_err_badpass]; mov ecx, j_err_badpass_len; xor r8d, r8d
+    call studio_send_json
+
+.Lhpu_ret:
+    add rsp, 48
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
     ret

@@ -42,6 +42,8 @@ pat_stats_like:    .ascii "/api/stats/like"
 .equ pat_stats_like_len, . - pat_stats_like
 pat_stats_one:     .ascii "/api/stats/:slug"
 .equ pat_stats_one_len, . - pat_stats_one
+pat_post_unlock:   .ascii "/api/post/unlock"
+.equ pat_post_unlock_len, . - pat_post_unlock
 pat_search_idx:    .ascii "/search-index.json"
 .equ pat_search_idx_len, . - pat_search_idx
 pat_rss:           .ascii "/rss.xml"
@@ -114,6 +116,7 @@ route_table:
     .quad METH_POST,   pat_stats_view,  pat_stats_view_len,  handle_stats_view,         0
     .quad METH_POST,   pat_stats_like,  pat_stats_like_len,  handle_stats_like,         0
     .quad METH_GET,    pat_stats_one,   pat_stats_one_len,   handle_stats_one,          0
+    .quad METH_POST,   pat_post_unlock, pat_post_unlock_len, handle_post_unlock,        0
     .quad METH_GET,    pat_search_idx,  pat_search_idx_len,  handle_search_index,       0
     .quad METH_GET,    pat_rss,         pat_rss_len,         handle_rss,                0
     .quad METH_GET,    pat_sitemap,     pat_sitemap_len,     handle_sitemap,            0

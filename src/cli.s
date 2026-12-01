@@ -23,10 +23,10 @@ cli_opt_port:   .quad 0
 
 .section .rodata
 str_version:
-    .asciz "AsmBlog 1.0.0 (pure x86-64 Linux assembly static blog framework)\n"
+    .asciz "AsmBlog 1.6.0 (pure x86-64 Linux assembly static blog framework)\n"
 
 str_help:
-    .ascii "AsmBlog 1.0.0 - Pure x86-64 Linux Assembly Static Blog Framework\n\n"
+    .ascii "AsmBlog 1.6.0 - Pure x86-64 Linux Assembly Static Blog Framework\n\n"
     .ascii "Usage:\n"
     .ascii "  asmblog build [-d dir] [-c config.ini] [-o dist]   Generate complete static site\n"
     .ascii "  asmblog serve [-d dir] [-c config.ini] [-p port]   Serve static blog (epoll + inotify)\n"
@@ -891,6 +891,9 @@ do_cmd_build:
     mov rdi, rsp; xor esi, esi; call sb_byte
     mov rdi, r15
     mov rsi, rbx
+    xor edx, edx
+    cmp qword ptr [r15 + POST_PASS_LEN], 64
+    sete dl
     call render_post_page
     lea rdi, [rip + cli_path1]
     mov rsi, rax

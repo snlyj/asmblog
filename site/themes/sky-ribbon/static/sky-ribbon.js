@@ -1002,6 +1002,87 @@
     });
   }
 
+  /* Zero-Dependency Lightweight Code Syntax Highlighter (~2KB, XSS-safe, lazy) */
+  var HL_KW_RE = /^(?:as|async|await|break|case|catch|class|const|continue|def|default|del|delete|do|elif|else|enum|export|extends|false|finally|fn|for|from|func|function|goto|if|impl|import|in|inline|int|interface|is|lambda|let|long|loop|match|mod|mut|new|nil|None|not|null|or|package|pass|private|pub|public|raise|return|self|short|signed|sizeof|static|struct|super|switch|this|throw|trait|true|True|False|try|type|typedef|typeof|undefined|unsigned|use|var|void|while|with|yield)$/;
+  var HL_ASM_KW_RE = /^(?:mov|movzx|movsx|movabs|lea|push|pop|call|ret|jmp|je|jne|jz|jnz|ja|jae|jb|jbe|jg|jge|jl|jle|js|jns|cmp|test|add|sub|imul|mul|div|idiv|inc|dec|xor|and|or|not|neg|shl|shr|sar|rol|ror|nop|syscall|rep|movsb|stosb|sete|setne|setz|setnz|cmove|cmovne|db|dw|dd|dq|section|global|globl|equ|ascii|asciz|quad|byte|word|long|skip|align|include)$/i;
+  var HL_ASM_REG_RE = /^(?:r(?:ax|bx|cx|dx|si|di|bp|sp|ip|8|9|10|11|12|13|14|15)[dwb]?|e(?:ax|bx|cx|dx|si|di|bp|sp)|[abcd][hlx]|[sd]il?|[bs]pl?|xmm\d+)$/i;
+
+  function highlightCodeEl(code, langRaw) {
+    if (!code || code.dataset.hlDone) return;
+    var src = code.textContent || '';
+    if (!src || src.length > 40000) return;
+    code.dataset.hlDone = '1';
+    var lang = String(langRaw || '').toLowerCase();
+    if (lang === 'text' || lang === 'txt' || lang === 'plain' || lang === 'plaintext') return;
+    var isHtml = (lang === 'html' || lang === 'xml' || lang === 'svg');
+    var isAsm = (lang === 'asm' || lang === 'x86' || lang === 'x86_64' || lang === 's' || lang === 'nasm' || lang === 'gas');
+    var isShellOrPy = (lang === 'py' || lang === 'python' || lang === 'sh' || lang === 'bash' || lang === 'zsh' || lang === 'shell' || lang === 'yaml' || lang === 'yml' || lang === 'ini' || lang === 'toml' || isAsm);
+
+    var out = '';
+    if (isHtml) {
+      var hre = /<!--[\s\S]*?-->|<\/?[a-zA-Z][\w:-]*|\/?>|\b[a-zA-Z_:][\w:.-]*(?=\s*=)|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g;
+      var hlast = 0, hm;
+      while ((hm = hre.exec(src)) !== null) {
+        if (hm.index > hlast) out += esc(src.slice(hlast, hm.index));
+        var ht = hm[0];
+        if (ht.indexOf('<!--') === 0) out += '<span class="hl-com">' + esc(ht) + '</span>';
+        else if (ht[0] === '<' || ht === '>' || ht === '/>') out += '<span class="hl-tag">' + esc(ht) + '</span>';
+        else if (ht[0] === '"' || ht[0] === "'") out += '<span class="hl-str">' + esc(ht) + '</span>';
+        else out += '<span class="hl-attr">' + esc(ht) + '</span>';
+        hlast = hre.lastIndex;
+      }
+      if (hlast < src.length) out += esc(src.slice(hlast));
+      code.innerHTML = out;
+      return;
+    }
+
+    var re = isShellOrPy
+      ? /#[^\n]*|\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`|\b0x[0-9a-fA-F]+\b|\b\d+(?:\.\d+)?\b|\.?[A-Za-z_][A-Za-z0-9_]*\b/g
+      : /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`|\b0x[0-9a-fA-F]+\b|\b\d+(?:\.\d+)?\b|\b[A-Za-z_$][A-Za-z0-9_$]*\b/g;
+    var last = 0, m;
+    while ((m = re.exec(src)) !== null) {
+      if (m.index > last) out += esc(src.slice(last, m.index));
+      var tok = m[0];
+      var ch = tok[0];
+      if (ch === '/' || ch === '#') {
+        out += '<span class="hl-com">' + esc(tok) + '</span>';
+      } else if (ch === '"' || ch === "'" || ch === '`') {
+        out += '<span class="hl-str">' + esc(tok) + '</span>';
+      } else if (ch >= '0' && ch <= '9') {
+        out += '<span class="hl-num">' + esc(tok) + '</span>';
+      } else if (isAsm && HL_ASM_REG_RE.test(tok)) {
+        out += '<span class="hl-reg">' + esc(tok) + '</span>';
+      } else if (isAsm && (ch === '.' || HL_ASM_KW_RE.test(tok))) {
+        out += '<span class="hl-kw">' + esc(tok) + '</span>';
+      } else if (!isAsm && HL_KW_RE.test(tok)) {
+        out += '<span class="hl-kw">' + esc(tok) + '</span>';
+      } else if (src[re.lastIndex] === '(') {
+        out += '<span class="hl-fn">' + esc(tok) + '</span>';
+      } else {
+        out += esc(tok);
+      }
+      last = re.lastIndex;
+    }
+    if (last < src.length) out += esc(src.slice(last));
+    code.innerHTML = out;
+  }
+
+  function enhanceSpoilers() {
+    document.querySelectorAll('.prose .md-spoiler').forEach(function (sp) {
+      if (sp.dataset.spBound) return;
+      sp.dataset.spBound = '1';
+      sp.addEventListener('click', function () {
+        sp.classList.toggle('is-revealed');
+      });
+      sp.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          sp.classList.toggle('is-revealed');
+        }
+      });
+    });
+  }
+
   function enhanceCodeBlocks() {
     document.querySelectorAll('.prose pre').forEach(function (pre) {
       if (pre.parentElement && pre.parentElement.classList.contains('code-wrap')) return;
@@ -1012,15 +1093,18 @@
 
       var code = pre.querySelector('code');
       var langMatch = code ? (code.className || '').match(/\b(?:lang|language)-([a-z0-9_+#.-]+)\b/i) : null;
+      var langName = (langMatch && langMatch[1]) ? langMatch[1] : '';
+      if (code) highlightCodeEl(code, langName);
+
       var bar = document.createElement('div');
       bar.className = 'code-bar';
       var left = document.createElement('span');
       left.className = 'code-left';
       left.innerHTML = '<span class="code-dots"><i></i><i></i><i></i></span>';
-      if (langMatch && langMatch[1]) {
+      if (langName) {
         var langTag = document.createElement('span');
         langTag.className = 'code-lang';
-        langTag.textContent = langMatch[1];
+        langTag.textContent = langName;
         left.appendChild(langTag);
       }
       bar.appendChild(left);
@@ -1030,7 +1114,7 @@
       btn.className = 'copy-btn';
       btn.textContent = '复制';
       btn.addEventListener('click', function () {
-        var text = code ? code.innerText : pre.innerText;
+        var text = code ? code.textContent : pre.textContent;
         copyText(text, function () {
           btn.textContent = '已复制 ✦';
           btn.classList.add('is-copied');
@@ -2041,6 +2125,7 @@
   function initArticleStats() {
     var art = document.querySelector('article[data-post-slug]');
     if (!art || art.dataset.statsInit) return;
+    if (art.querySelector('.post-lock-card')) return;
     art.dataset.statsInit = '1';
     var slug = (art.getAttribute('data-post-slug') || '').trim();
     if (!slug) return;
@@ -2514,13 +2599,85 @@
     clearTimeout(resumeHideTimer);
     resumeHideTimer = setTimeout(hideResumePill, 6500);
   }
+  /* Password-Protected Private Post Unlock Handler */
+  function initPostUnlock() {
+    var card = document.getElementById('post-lock-card');
+    var form = document.getElementById('post-unlock-form');
+    var inp = document.getElementById('post-unlock-input');
+    var btn = document.getElementById('post-unlock-btn');
+    var errEl = document.getElementById('post-unlock-err');
+    if (!card || !form || !inp || form.dataset.ulBound) return;
+    form.dataset.ulBound = '1';
+    var slug = (card.getAttribute('data-lock-slug') || '').trim();
+    if (!slug) return;
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var pw = inp.value.trim();
+      if (!pw) {
+        if (errEl) errEl.textContent = '请先输入访问密码哦～';
+        inp.focus();
+        return;
+      }
+      if (btn) { btn.disabled = true; btn.textContent = '验证中…'; }
+      if (errEl) errEl.textContent = '';
+
+      fetch('/api/post/unlock', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ slug: slug, password: pw })
+      })
+        .then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (d) {
+            return { ok: r.ok, status: r.status, data: d };
+          });
+        })
+        .then(function (res) {
+          if (!res.ok) {
+            if (errEl) errEl.textContent = (res.data && res.data.error) || '访问密码不正确，再想想吧';
+            if (btn) { btn.disabled = false; btn.textContent = '解锁阅读 ✦'; }
+            inp.select();
+            inp.focus();
+            return;
+          }
+          // Evict cached locked gate HTML and smoothly load unlocked full article
+          prefetchCache.delete(window.location.href);
+          try { prefetchCache.delete(new URL('/post/' + slug + '/', window.location.origin).href); } catch (_) {}
+          return fetch(window.location.href, { credentials: 'same-origin', cache: 'no-store', headers: { 'X-AsmBlog-PJAX': '1' } })
+            .then(function (r) { return r.text(); })
+            .then(function (html) {
+              var doc = new DOMParser().parseFromString(html, 'text/html');
+              var nextStage = doc.getElementById('pjax-stage');
+              if (nextStage && nextStage.querySelector('#post-lock-card')) {
+                if (errEl) errEl.textContent = '浏览器似乎禁用了 Cookie，请允许本站 Cookie 后再试哦～';
+                if (btn) { btn.disabled = false; btn.textContent = '解锁阅读 ✦'; }
+                return;
+              }
+              showToast('解锁成功，欢迎阅读 ✦');
+              if (nextStage && stage) {
+                stage.innerHTML = nextStage.innerHTML;
+                window.scrollTo(0, 0);
+                hydratePage(true, false);
+              } else {
+                window.location.reload();
+              }
+            });
+        })
+        .catch(function () {
+          if (errEl) errEl.textContent = '网络开小差了，请稍后重试';
+          if (btn) { btn.disabled = false; btn.textContent = '解锁阅读 ✦'; }
+        });
+    });
+  }
+
   function initReadingResume() {
     hideResumePill();
     clearTimeout(resumeSaveTimer);
     var art = document.querySelector('article[data-post-slug]');
     activeResumeSlug = art ? (art.getAttribute('data-post-slug') || '').trim() : '';
     if (!activeResumeSlug) return;
-    if (art.querySelector('.draft-preview-banner')) { activeResumeSlug = ''; return; }
+    if (art.querySelector('.draft-preview-banner') || art.querySelector('.post-lock-card')) { activeResumeSlug = ''; return; }
     var rec = readPosMap()[activeResumeSlug];
     if (rec && rec.pct >= 15 && rec.pct <= 88 && rec.y > 240 && (window.scrollY || 0) < 120) {
       var slugSnapshot = activeResumeSlug;
@@ -2538,6 +2695,8 @@
     enhanceImages();
     enhanceVideos();
     enhanceCodeBlocks();
+    enhanceSpoilers();
+    initPostUnlock();
     initArticleExtras();
     initArticleStats();
     initReadingResume();
@@ -2594,11 +2753,17 @@
         if (!resp.ok && resp.status !== 404) throw new Error('HTTP ' + resp.status);
         var ct = resp.headers.get('content-type') || '';
         if (ct.indexOf('text/html') === -1) throw new Error('Not HTML');
-        return resp.text();
-      })
-      .then(function (html) {
-        entry.ready = true;
-        return html;
+        var cc = (resp.headers.get('cache-control') || '').toLowerCase();
+        var noStore = cc.indexOf('no-store') !== -1;
+        return resp.text().then(function (html) {
+          if (noStore) {
+            var cur = prefetchCache.get(urlStr);
+            if (cur && cur.promise === p) prefetchCache.delete(urlStr);
+          } else {
+            entry.ready = true;
+          }
+          return html;
+        });
       });
     entry.promise = p;
     // A failed (pre)fetch must never poison later navigations: evict it right away.

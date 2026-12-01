@@ -696,6 +696,18 @@ input:focus-visible {
   font-size: 0.75rem;
   font-weight: 800;
 }
+.lock-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--lilac-soft);
+  color: var(--lilac-fg);
+  border: 1px solid rgba(185, 164, 255, 0.42);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
 .post-card.is-pinned {
   border-color: var(--border-strong);
 }
@@ -1088,6 +1100,216 @@ input:focus-visible {
   border-radius: 6px 16px 16px 6px;
 }
 .prose blockquote p { margin: 0; color: var(--fg); font-weight: 500; }
+
+/* Rich Markdown Extensions: Strikethrough, Anime Spoiler, Task Lists, Callouts, Tables */
+.prose del {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--pink);
+  text-decoration-thickness: 1.5px;
+}
+
+.md-spoiler {
+  display: inline;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #23314d;
+  color: transparent;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+[data-theme="dark"] .md-spoiler {
+  background: #070d1a;
+  border: 1px solid rgba(130, 192, 255, 0.24);
+}
+.md-spoiler a { color: inherit; pointer-events: none; }
+.md-spoiler.is-revealed,
+.md-spoiler:focus-visible {
+  background: var(--pink-soft);
+  color: var(--fg);
+  user-select: text;
+  -webkit-user-select: text;
+}
+.md-spoiler.is-revealed a { color: var(--accent); pointer-events: auto; }
+@media (hover: hover) and (pointer: fine) {
+  .md-spoiler:hover {
+    background: var(--pink-soft);
+    color: var(--fg);
+  }
+  .md-spoiler:hover a { color: var(--accent); pointer-events: auto; }
+}
+
+.prose li.task-item {
+  list-style: none;
+  margin-left: -1.35em;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.prose li.task-item::marker { content: ""; }
+.task-box {
+  flex-shrink: 0;
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+  color: #ffffff;
+  transform: translateY(2px);
+}
+.prose li.task-item.is-done { color: var(--muted); }
+.prose li.task-item.is-done .task-box {
+  border-color: var(--sky);
+  background: linear-gradient(135deg, var(--sky), var(--pink));
+}
+
+.md-callout {
+  margin: 1.4em 0;
+  padding: 13px 18px;
+  border-radius: 14px;
+  border: 1.5px solid var(--border);
+  border-left-width: 4px;
+  background: var(--sky-soft);
+  contain: layout style;
+}
+.md-callout-title {
+  font-size: 0.86rem;
+  font-weight: 800;
+  margin-bottom: 5px;
+  letter-spacing: 0.02em;
+}
+.md-callout p { margin: 0; color: var(--fg); }
+.md-callout.is-note { border-left-color: var(--sky); background: var(--sky-soft); }
+.md-callout.is-note .md-callout-title { color: var(--sky-fg); }
+.md-callout.is-tip { border-left-color: #34d399; background: rgba(52, 211, 153, 0.13); }
+.md-callout.is-tip .md-callout-title { color: #059669; }
+[data-theme="dark"] .md-callout.is-tip .md-callout-title { color: #6ee7b7; }
+.md-callout.is-important { border-left-color: var(--lilac); background: var(--lilac-soft); }
+.md-callout.is-important .md-callout-title { color: var(--lilac-fg); }
+.md-callout.is-warning { border-left-color: #f59e0b; background: var(--lemon-soft); }
+.md-callout.is-warning .md-callout-title { color: var(--lemon-fg); }
+.md-callout.is-caution { border-left-color: #fb7185; background: var(--pink-soft); }
+.md-callout.is-caution .md-callout-title { color: var(--pink-fg); }
+
+.md-table-wrap {
+  margin: 1.4em 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 14px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+}
+.md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+  text-align: left;
+}
+.md-table th,
+.md-table td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  white-space: normal;
+  min-width: 84px;
+}
+.md-table th {
+  background: linear-gradient(120deg, var(--sky-soft), var(--pink-soft));
+  color: var(--fg);
+  font-weight: 800;
+  font-size: 0.86rem;
+}
+.md-table tbody tr:last-child td { border-bottom: none; }
+.md-table tbody tr:nth-child(even) td { background: rgba(110, 193, 255, 0.05); }
+
+/* Zero-Dependency Lightweight Code Syntax Highlighting Palette */
+.hl-com  { color: #7c93b5; font-style: italic; }
+.hl-str  { color: #a5f3c8; }
+.hl-kw   { color: #ff9ec7; font-weight: 700; }
+.hl-num  { color: #ffd88a; }
+.hl-fn   { color: #7cd4ff; }
+.hl-reg  { color: #c9b8ff; }
+.hl-tag  { color: #ff9ec7; }
+.hl-attr { color: #ffd88a; }
+
+/* Password-Protected Private Post Unlock Gate */
+.post-lock-card {
+  margin: 16px 0 8px;
+  padding: 32px 24px 28px;
+  border-radius: 20px;
+  text-align: center;
+  border: 1.5px dashed var(--border-strong);
+  background: linear-gradient(145deg, var(--sky-soft), var(--pink-soft));
+  contain: layout style;
+}
+.post-lock-icon {
+  font-size: 2.3rem;
+  line-height: 1;
+  margin-bottom: 10px;
+}
+.post-lock-title {
+  margin: 0 0 8px;
+  font-size: 1.18rem;
+  font-weight: 800;
+  color: var(--fg);
+}
+.post-lock-desc {
+  margin: 0 auto 18px;
+  max-width: 440px;
+  font-size: 0.88rem;
+  color: var(--fg-secondary);
+}
+.post-lock-form {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  max-width: 400px;
+  margin: 0 auto;
+}
+.post-lock-input {
+  flex: 1 1 200px;
+  min-width: 0;
+  padding: 10px 15px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 16px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.2s ease;
+}
+.post-lock-input:focus { border-color: var(--sky); }
+.post-lock-btn {
+  padding: 10px 22px;
+  border-radius: 999px;
+  border: none;
+  background: linear-gradient(120deg, #5cb8ff, #ff94c2);
+  color: #ffffff;
+  font-size: 0.9rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 6px 16px -6px rgba(92, 184, 255, 0.55);
+  transition: transform 0.22s var(--ease-spring), opacity 0.2s ease;
+}
+.post-lock-btn:active { transform: scale(0.95); }
+.post-lock-btn:disabled { opacity: 0.65; cursor: wait; }
+.post-lock-err {
+  margin: 12px 0 0;
+  min-height: 1.2em;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--pink-fg);
+}
 
 .prose code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;

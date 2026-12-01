@@ -120,6 +120,12 @@ k_pinned:        .ascii "pinned"
 .equ k_pinned_len, . - k_pinned
 k_is_draft:      .ascii "is_draft"
 .equ k_is_draft_len, . - k_is_draft
+k_is_locked:     .ascii "is_locked"
+.equ k_is_locked_len, . - k_is_locked
+k_locked_view:   .ascii "locked_view"
+.equ k_locked_view_len, . - k_locked_view
+s_locked_sum:    .ascii "🔒 本文已开启密码保护，点击进入并输入访问密码解锁阅读。"
+.equ s_locked_sum_len, . - s_locked_sum
 s_one_lit:       .ascii "1"
 k_query:         .ascii "query"
 .equ k_query_len, . - k_query
@@ -671,7 +677,14 @@ bind_post_vars:
     lea rdi, [rip + k_title];    mov esi, k_title_len;    mov rdx, [r12 + POST_TITLE_PTR];   mov rcx, [r12 + POST_TITLE_LEN];   call ctx_set
     lea rdi, [rip + k_slug];     mov esi, k_slug_len;     mov rdx, [r12 + POST_SLUG_PTR];    mov rcx, [r12 + POST_SLUG_LEN];    call ctx_set
     lea rdi, [rip + k_date];     mov esi, k_date_len;     mov rdx, [r12 + POST_DATE_PTR];    mov rcx, [r12 + POST_DATE_LEN];    call ctx_set
-    lea rdi, [rip + k_summary];  mov esi, k_summary_len;  mov rdx, [r12 + POST_SUMMARY_PTR]; mov rcx, [r12 + POST_SUMMARY_LEN]; call ctx_set
+    cmp qword ptr [r12 + POST_PASS_LEN], 64
+    je .Lbpv_lock_sum
+    mov rdx, [r12 + POST_SUMMARY_PTR]; mov rcx, [r12 + POST_SUMMARY_LEN]
+    jmp .Lbpv_set_sum
+.Lbpv_lock_sum:
+    lea rdx, [rip + s_locked_sum]; mov ecx, s_locked_sum_len
+.Lbpv_set_sum:
+    lea rdi, [rip + k_summary];  mov esi, k_summary_len;  call ctx_set
     lea rdi, [rip + k_cover];    mov esi, k_cover_len;    mov rdx, [r12 + POST_COVER_PTR];   mov rcx, [r12 + POST_COVER_LEN];   call ctx_set
     lea rdi, [rip + k_category]; mov esi, k_category_len; mov rdx, [r12 + POST_CAT_PTR];     mov rcx, [r12 + POST_CAT_LEN];     call ctx_set
     xor edx, edx
@@ -690,6 +703,14 @@ bind_post_vars:
     mov ecx, 1
 .Lbpv_draft:
     lea rdi, [rip + k_is_draft]; mov esi, k_is_draft_len; call ctx_set
+    xor edx, edx
+    xor ecx, ecx
+    cmp qword ptr [r12 + POST_PASS_LEN], 64
+    jne .Lbpv_locked
+    lea rdx, [rip + s_one_lit]
+    mov ecx, 1
+.Lbpv_locked:
+    lea rdi, [rip + k_is_locked]; mov esi, k_is_locked_len; call ctx_set
 
     mov rdi, [r12 + POST_READ_MIN]
     mov esi, 2
@@ -1235,14 +1256,17 @@ render_category_page:
     pop rbx
     ret
 
-# render_post_page(rdi=&post, rsi=sorted_idx) -> rax=html_ptr, rdx=html_len
+# render_post_page(rdi=&post, rsi=sorted_idx, rdx=locked_view) -> rax=html_ptr, rdx=html_len
 .globl render_post_page
 render_post_page:
     push rbx
     push r12
     push r13
+    push r14
+    sub rsp, 8            # 4 pushes + ret = 40, +8 = 48 (16B aligned)
     mov r12, rdi
     mov r13, rsi
+    mov r14, rdx          # 1 if locked gate view (omit private body/cover!)
     call ctx_reset
 
     lea rdi, [rip + k_page_title]; mov esi, k_page_title_len
@@ -1255,10 +1279,16 @@ render_post_page:
     lea rdi, [rip + k_og_title]; mov esi, k_og_title_len
     mov rdx, [r12 + POST_TITLE_PTR]; mov rcx, [r12 + POST_TITLE_LEN]; call ctx_set
 
+    cmp qword ptr [r12 + POST_PASS_LEN], 64
+    je .Lrpp_og_locked
     cmp qword ptr [r12 + POST_SUMMARY_LEN], 0
     je .Lrpp_og_url
     lea rdi, [rip + k_og_desc];  mov esi, k_og_desc_len
     mov rdx, [r12 + POST_SUMMARY_PTR]; mov rcx, [r12 + POST_SUMMARY_LEN]; call ctx_set
+    jmp .Lrpp_og_url
+.Lrpp_og_locked:
+    lea rdi, [rip + k_og_desc];  mov esi, k_og_desc_len
+    lea rdx, [rip + s_locked_sum]; mov ecx, s_locked_sum_len; call ctx_set
 
 .Lrpp_og_url:
     sub rsp, 32
@@ -1278,6 +1308,8 @@ render_post_page:
     pop rdx
     call ctx_set
 
+    cmp qword ptr [r12 + POST_PASS_LEN], 64
+    je .Lrpp_bind
     cmp qword ptr [r12 + POST_COVER_LEN], 0
     je .Lrpp_bind
     lea rdi, [rip + render_og_img]
@@ -1295,8 +1327,18 @@ render_post_page:
     mov rdi, r12
     call bind_post_vars
 
+    test r14, r14
+    jnz .Lrpp_set_locked_view
+    lea rdi, [rip + k_locked_view]; mov esi, k_locked_view_len; xor edx, edx; xor ecx, ecx; call ctx_set
     lea rdi, [rip + k_content_html]; mov esi, k_content_html_len
     mov rdx, [r12 + POST_HTML_PTR]; mov rcx, [r12 + POST_HTML_LEN]; call ctx_set
+    jmp .Lrpp_adj
+.Lrpp_set_locked_view:
+    lea rdi, [rip + k_locked_view]; mov esi, k_locked_view_len; lea rdx, [rip + s_one_lit]; mov ecx, 1; call ctx_set
+    lea rdi, [rip + k_content_html]; mov esi, k_content_html_len; xor edx, edx; xor ecx, ecx; call ctx_set
+    lea rdi, [rip + k_cover]; mov esi, k_cover_len; xor edx, edx; xor ecx, ecx; call ctx_set
+
+.Lrpp_adj:
 
     # Prev published post (newer)
     mov rbx, r13
@@ -1346,6 +1388,8 @@ render_post_page:
     lea rdi, [rip + tpl_post]
     mov esi, tpl_post_len
     call render_with_layout
+    add rsp, 8
+    pop r14
     pop r13
     pop r12
     pop rbx
@@ -1383,11 +1427,14 @@ render_search_page:
     pop r9
     test eax, eax; jnz .Lrsp_hit
     push r9
-    mov rdi, [r9 + POST_SUMMARY_PTR]; mov rsi, [r9 + POST_SUMMARY_LEN]; mov rdx, r12; mov rcx, r13; call xmemmem_ci
+    mov rdi, [r9 + POST_TAGS_RAW_PTR]; mov rsi, [r9 + POST_TAGS_RAW_LEN]; mov rdx, r12; mov rcx, r13; call xmemmem_ci
     pop r9
     test eax, eax; jnz .Lrsp_hit
+    # Never search private summary/body of password-protected posts
+    cmp qword ptr [r9 + POST_PASS_LEN], 64
+    je .Lrsp_next
     push r9
-    mov rdi, [r9 + POST_TAGS_RAW_PTR]; mov rsi, [r9 + POST_TAGS_RAW_LEN]; mov rdx, r12; mov rcx, r13; call xmemmem_ci
+    mov rdi, [r9 + POST_SUMMARY_PTR]; mov rsi, [r9 + POST_SUMMARY_LEN]; mov rdx, r12; mov rcx, r13; call xmemmem_ci
     pop r9
     test eax, eax; jnz .Lrsp_hit
     push r9
@@ -1452,10 +1499,16 @@ render_search_index_json:
     lea rdi, [rsp + 8]; mov rsi, [r9 + POST_CAT_PTR]; mov rdx, [r9 + POST_CAT_LEN]; call sb_esc_json
     lea rdi, [rsp + 8]; lea rsi, [rip + si_cover]; mov edx, si_cover_len; call sb_mem
     mov r9, [rsp]
+    cmp qword ptr [r9 + POST_PASS_LEN], 64
+    je .Lsi_skip_cov
     lea rdi, [rsp + 8]; mov rsi, [r9 + POST_COVER_PTR]; mov rdx, [r9 + POST_COVER_LEN]; call sb_esc_json
+.Lsi_skip_cov:
     lea rdi, [rsp + 8]; lea rsi, [rip + si_sum]; mov edx, si_sum_len; call sb_mem
     mov r9, [rsp]
+    cmp qword ptr [r9 + POST_PASS_LEN], 64
+    je .Lsi_skip_sum
     lea rdi, [rsp + 8]; mov rsi, [r9 + POST_SUMMARY_PTR]; mov rdx, [r9 + POST_SUMMARY_LEN]; call sb_esc_json
+.Lsi_skip_sum:
     lea rdi, [rsp + 8]; lea rsi, [rip + si_end]; mov edx, si_end_len; call sb_mem
     pop r9
     inc r12
@@ -1517,7 +1570,13 @@ render_rss_xml:
     lea rdi, [rsp + 8]; mov rsi, [r9 + POST_DATE_PTR]; mov rdx, [r9 + POST_DATE_LEN]; call sb_esc_html
     lea rdi, [rsp + 8]; lea rsi, [rip + rss_item_6]; mov edx, rss_item_6_len; call sb_mem
     mov r9, [rsp]
+    cmp qword ptr [r9 + POST_PASS_LEN], 64
+    je .Lrr_lock_desc
     lea rdi, [rsp + 8]; mov rsi, [r9 + POST_SUMMARY_PTR]; mov rdx, [r9 + POST_SUMMARY_LEN]; call sb_esc_html
+    jmp .Lrr_desc_done
+.Lrr_lock_desc:
+    lea rdi, [rsp + 8]; lea rsi, [rip + s_locked_sum]; mov edx, s_locked_sum_len; call sb_esc_html
+.Lrr_desc_done:
     lea rdi, [rsp + 8]; lea rsi, [rip + rss_item_7]; mov edx, rss_item_7_len; call sb_mem
     pop r9
     inc r12
@@ -1649,9 +1708,11 @@ handle_page:
 
 .globl handle_post
 handle_post:
+    push rbx
     push r12
     push r13
-    sub rsp, 8            # 2 pushes + ret = 24, +8 = 32 (16B aligned)
+    push r14
+    sub rsp, 8            # 4 pushes + ret = 40, +8 = 48 (16B aligned)
     mov r12, rdi
     mov r13, rsi
     mov rdi, [r13 + REQ_PARAM_PTR]
@@ -1660,12 +1721,33 @@ handle_post:
     call store_find_post
     test rax, rax
     jz .Lhpo_try_draft
-    mov rdi, rax
-    mov rsi, rdx
+    mov rbx, rax
+    mov r14, rdx
+    cmp qword ptr [rbx + POST_PASS_LEN], 64
+    je .Lhpo_locked_post
+    mov rdi, rbx
+    mov rsi, r14
+    xor edx, edx
     call render_post_page
     mov rdi, r12
     mov rsi, rax
     call send_html_200
+    jmp .Lhpo_ret
+.Lhpo_locked_post:
+    # Password-protected post: verify unlock cookie or logged-in Studio author (strictly no-store)
+    mov rdi, r13
+    mov rsi, rbx
+    call post_is_unlocked
+    xor edx, edx
+    test eax, eax
+    setz dl               # locked_view = 1 if NOT unlocked, 0 if unlocked
+    mov rdi, rbx
+    mov rsi, r14
+    call render_post_page
+    mov rdi, r12
+    mov rsi, rax
+    lea rcx, [rip + ct_html]
+    call send_200_ct_nocache
     jmp .Lhpo_ret
 .Lhpo_try_draft:
     # Logged-in Studio author can live-preview draft posts (strictly no-store; guests still get 404!)
@@ -1681,6 +1763,7 @@ handle_post:
     jz .Lhpo_404
     mov rdi, rax
     mov rsi, rdx
+    xor edx, edx
     call render_post_page
     mov rdi, r12
     mov rsi, rax
@@ -1693,8 +1776,10 @@ handle_post:
     call handle_not_found
 .Lhpo_ret:
     add rsp, 8
+    pop r14
     pop r13
     pop r12
+    pop rbx
     ret
 
 .globl handle_archive

@@ -194,7 +194,7 @@
 .equ REQ_RANGE_LEN,         168
 .equ REQ_SIZE,              256
 
-# --- post_t (320 bytes) ---
+# --- post_t (336 bytes) ---
 .equ POST_TITLE_PTR,        0
 .equ POST_TITLE_LEN,        8
 .equ POST_SLUG_PTR,         16
@@ -221,7 +221,9 @@
 .equ POST_CAT_PTR,          296       # optional category name
 .equ POST_CAT_LEN,          304
 .equ POST_PINNED,           312       # u64 (1 if pinned to top of feed)
-.equ POST_SIZE,             320
+.equ POST_PASS_PTR,         320       # optional 64-hex SHA-256 post password hash
+.equ POST_PASS_LEN,         328       # 64 if locked, 0 if public
+.equ POST_SIZE,             336
 
 # --- tag_t / cat_t (24 bytes) ---
 .equ TAG_NAME_PTR,          0

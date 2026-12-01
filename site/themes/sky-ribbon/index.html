@@ -49,6 +49,7 @@
       <div class="post-body">
         <div class="post-meta">
           {{#pinned}}<span class="pin-badge">📌 置顶</span>{{/pinned}}
+          {{#is_locked}}<span class="lock-badge">🔒 加密</span>{{/is_locked}}
           {{#category}}<a class="cat-badge" href="/category/{{ category }}/">✦ {{ category }}</a>{{/category}}
           <time>{{ date }}</time>
           <span class="meta-dot">✦</span>

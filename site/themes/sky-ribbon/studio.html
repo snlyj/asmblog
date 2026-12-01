@@ -1010,7 +1010,80 @@
       .post-row-thumb { width: 100%; height: 140px; }
       .post-row-ops { justify-content: flex-end; }
       .cat-add-form { flex-direction: column; }
+      .tabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; width: 100%; padding-bottom: 2px; }
+      .tabs::-webkit-scrollbar { display: none; }
+      .tab-btn { flex-shrink: 0; white-space: nowrap; }
+      .studio-overview { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+      .ov-card { padding: 10px 10px; }
+      .ov-val { font-size: 1.05rem; }
     }
+
+    /* Studio Site Overview Strip */
+    .studio-overview {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .ov-card {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 11px 13px;
+      border-radius: 16px;
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      box-shadow: var(--shadow);
+      text-align: left;
+      cursor: pointer;
+      color: var(--fg);
+      font-family: inherit;
+      contain: layout style;
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+    .ov-card:hover { transform: translateY(-2px); border-color: var(--sky); }
+    .ov-card:active { transform: scale(0.97); }
+    .ov-label { font-size: 0.74rem; font-weight: 700; color: var(--muted); white-space: nowrap; }
+    .ov-val { font-size: 1.18rem; font-weight: 900; color: var(--fg); line-height: 1.25; }
+    .ov-sub { font-size: 0.7rem; color: var(--sky-fg); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Editor Private Post Lock Row */
+    .lock-field-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .lock-field-row .inp { flex: 1 1 200px; min-width: 0; }
+
+    /* Preview Rich Markdown Styles (matching Sky Ribbon frontend 1:1) */
+    .md-preview del { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--pink); }
+    .md-preview .md-spoiler {
+      display: inline; padding: 1px 6px; border-radius: 6px;
+      background: #23314d; color: #dbeafe; font-size: 0.92em;
+    }
+    .md-preview .task-item { list-style: none; margin-left: -1.2em; display: flex; align-items: baseline; gap: 6px; }
+    .md-preview .task-box {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 15px; height: 15px; border-radius: 4px; border: 1.5px solid var(--border-strong);
+      font-size: 10px; font-weight: 900; color: #fff; flex-shrink: 0;
+    }
+    .md-preview .task-item.is-done { color: var(--muted); }
+    .md-preview .task-item.is-done .task-box { background: var(--sky); border-color: var(--sky); }
+    .md-preview .md-callout {
+      margin: 10px 0; padding: 10px 14px; border-radius: 12px;
+      border: 1px solid var(--border); border-left: 4px solid var(--sky); background: var(--sky-soft);
+    }
+    .md-preview .md-callout.is-tip { border-left-color: #34d399; background: rgba(52,211,153,0.12); }
+    .md-preview .md-callout.is-important { border-left-color: var(--lilac-fg); background: var(--lilac-soft); }
+    .md-preview .md-callout.is-warning { border-left-color: #f59e0b; background: rgba(255,216,107,0.18); }
+    .md-preview .md-callout.is-caution { border-left-color: #fb7185; background: var(--pink-soft); }
+    .md-preview .md-callout-title { font-size: 0.82rem; font-weight: 800; margin-bottom: 4px; }
+    .md-preview .md-callout p { margin: 0; }
+    .md-preview .md-table-wrap { overflow-x: auto; margin: 10px 0; border-radius: 10px; border: 1px solid var(--border); }
+    .md-preview .md-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    .md-preview .md-table th, .md-preview .md-table td { padding: 7px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+    .md-preview .md-table th { background: var(--sky-soft); font-weight: 800; }
   </style>
 </head>
 <body>
@@ -1052,11 +1125,46 @@
       <button class="tab-btn" data-tab="settings" type="button">⚙️ 设置</button>
     </nav>
     <div class="top-actions">
+      <button id="quick-mom-btn" class="btn btn-pink btn-sm" type="button" title="直达碎碎念随手记">⚡ 发动态</button>
       <button id="studio-theme-btn" class="btn btn-sm" type="button" title="切换晴空 / 星河夜间模式">☾ 夜间</button>
       <a class="btn btn-soft btn-sm" href="/" target="_blank">访问小站 ↗</a>
       <button id="logout-btn" class="btn btn-sm" type="button">锁定退出</button>
     </div>
   </header>
+
+  <!-- Site Overview Dashboard Strip (0 extra API calls!) -->
+  <section id="studio-overview" class="studio-overview" aria-label="站点数据概览">
+    <button type="button" class="ov-card" data-ov-tab="posts">
+      <span class="ov-label">📚 文章总数</span>
+      <span id="ov-posts" class="ov-val">0</span>
+      <span id="ov-posts-sub" class="ov-sub">已发布 0 · 草稿 0</span>
+    </button>
+    <button type="button" class="ov-card" data-ov-tab="moments">
+      <span class="ov-label">💬 碎碎念</span>
+      <span id="ov-moments" class="ov-val">0</span>
+      <span class="ov-sub">点击随手发动态</span>
+    </button>
+    <button type="button" class="ov-card" data-ov-tab="gallery">
+      <span class="ov-label">🖼️ 精选画廊</span>
+      <span id="ov-gallery" class="ov-val">0</span>
+      <span class="ov-sub">博主亲选作品</span>
+    </button>
+    <button type="button" class="ov-card" data-ov-tab="posts">
+      <span class="ov-label">👁️ 累计阅读</span>
+      <span id="ov-views" class="ov-val">0</span>
+      <span class="ov-sub">零追踪隐私统计</span>
+    </button>
+    <button type="button" class="ov-card" data-ov-tab="posts">
+      <span class="ov-label">♥ 累计获赞</span>
+      <span id="ov-likes" class="ov-val">0</span>
+      <span class="ov-sub">读者比心总数</span>
+    </button>
+    <button type="button" class="ov-card" data-ov-tab="media">
+      <span class="ov-label">🗂️ 媒体占用</span>
+      <span id="ov-media-size" class="ov-val">0 KB</span>
+      <span id="ov-media-sub" class="ov-sub">0 个上传文件</span>
+    </button>
+  </section>
 
   <!-- TAB 1: Write / Edit Post -->
   <section id="tab-write" class="panel">
@@ -1116,6 +1224,15 @@
         </div>
       </div>
 
+      <div class="field field-full">
+        <label for="f-post-pass">🔒 私密加密访问密码（选填 · 仅存 SHA-256 哈希，未解锁绝不泄露正文）</label>
+        <div class="lock-field-row">
+          <span id="f-lock-state" class="badge">🔓 公开文章</span>
+          <input id="f-post-pass" class="inp" type="password" autocomplete="new-password" placeholder="留空表示公开（或保持当前密码）；输入密码即可上锁">
+          <button id="f-clear-pass-btn" class="btn btn-sm hidden" type="button">🔓 解除加密</button>
+        </div>
+      </div>
+
       <!-- Cover Image Picker -->
       <div class="field field-full">
         <label>文章封面图（选择后可按 16:9 封面框自由拖动/缩放裁剪，所见即所得）</label>
@@ -1147,6 +1264,11 @@
         <button class="tb-btn" data-md="h2" type="button">H2 标题</button>
         <button class="tb-btn" data-md="bold" type="button"><b>B</b> 粗体</button>
         <button class="tb-btn" data-md="italic" type="button"><i>I</i> 斜体</button>
+        <button class="tb-btn" data-md="del" type="button"><s>S</s> 删除线</button>
+        <button class="tb-btn" data-md="spoiler" type="button" title="插入二次元防剧透黑幕">⬛ 黑幕</button>
+        <button class="tb-btn" data-md="task" type="button">☑ 待办</button>
+        <button class="tb-btn" data-md="callout" type="button">💡 提示框</button>
+        <button class="tb-btn" data-md="table" type="button">▦ 表格</button>
         <button class="tb-btn" data-md="quote" type="button">❝ 引用</button>
         <button class="tb-btn" data-md="code" type="button">&lt;/&gt; 代码块</button>
         <button class="tb-btn" data-md="link" type="button">🔗 链接</button>
@@ -1598,6 +1720,18 @@
   var toastEl = document.getElementById('toast');
   var studioThemeBtn = document.getElementById('studio-theme-btn');
   var gateThemeBtn = document.getElementById('gate-theme-btn');
+  var quickMomBtn = document.getElementById('quick-mom-btn');
+  var fPostPass = document.getElementById('f-post-pass');
+  var fLockState = document.getElementById('f-lock-state');
+  var fClearPassBtn = document.getElementById('f-clear-pass-btn');
+  var ovPosts = document.getElementById('ov-posts');
+  var ovPostsSub = document.getElementById('ov-posts-sub');
+  var ovMoments = document.getElementById('ov-moments');
+  var ovGallery = document.getElementById('ov-gallery');
+  var ovViews = document.getElementById('ov-views');
+  var ovLikes = document.getElementById('ov-likes');
+  var ovMediaSize = document.getElementById('ov-media-size');
+  var ovMediaSub = document.getElementById('ov-media-sub');
 
   var DRAFT_KEY = 'asmblog-studio-draft-v1';
   var state = {
@@ -1616,6 +1750,8 @@
     about: { bio: '', tags: [], socials: [], friends: [] },
     bgm: [],
     editingSlug: '',
+    editingLocked: false,
+    clearPassPending: false,
     previewOn: false,
     toastTimer: null,
     activeTab: 'write',
@@ -1623,6 +1759,82 @@
     draftTimer: null,
     postFilterStatus: 'all'
   };
+
+  function syncLockUI() {
+    if (!fLockState) return;
+    var typed = fPostPass ? fPostPass.value.trim() : '';
+    if (typed) {
+      fLockState.textContent = '🔒 保存后将使用新密码加密';
+      fLockState.className = 'badge badge-pink';
+      if (fClearPassBtn) fClearPassBtn.classList.toggle('hidden', !state.editingLocked);
+    } else if (state.editingLocked && !state.clearPassPending) {
+      fLockState.textContent = '🔒 已开启密码保护';
+      fLockState.className = 'badge badge-lilac';
+      if (fClearPassBtn) fClearPassBtn.classList.remove('hidden');
+    } else if (state.editingLocked && state.clearPassPending) {
+      fLockState.textContent = '🔓 保存后将解除密码保护';
+      fLockState.className = 'badge badge-draft';
+      if (fClearPassBtn) fClearPassBtn.classList.add('hidden');
+    } else {
+      fLockState.textContent = '🔓 公开文章';
+      fLockState.className = 'badge';
+      if (fClearPassBtn) fClearPassBtn.classList.add('hidden');
+    }
+  }
+  if (fPostPass) {
+    fPostPass.addEventListener('input', function () {
+      if (fPostPass.value.trim()) state.clearPassPending = false;
+      syncLockUI();
+      markDirty();
+    });
+  }
+  if (fClearPassBtn) {
+    fClearPassBtn.addEventListener('click', function () {
+      state.clearPassPending = true;
+      if (fPostPass) fPostPass.value = '';
+      syncLockUI();
+      markDirty();
+      showToast('已标记解除加密，点击「保存修改」生效 ✦');
+    });
+  }
+
+  function formatOverviewBytes(n) {
+    if (!n || n <= 0) return '0 KB';
+    if (n < 1024 * 1024) return Math.max(1, Math.round(n / 1024)) + ' KB';
+    return (n / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+  function renderOverview() {
+    var totalPosts = state.posts.length;
+    var drafts = 0, lockedCnt = 0;
+    state.posts.forEach(function (p) {
+      if (p.draft) drafts++;
+      if (p.locked) lockedCnt++;
+    });
+    var pub = totalPosts - drafts;
+    if (ovPosts) ovPosts.textContent = String(totalPosts);
+    if (ovPostsSub) ovPostsSub.textContent = '已发 ' + pub + ' · 草稿 ' + drafts + (lockedCnt ? (' · 🔒' + lockedCnt) : '');
+    if (ovMoments) ovMoments.textContent = String(state.moments.length);
+    if (ovGallery) ovGallery.textContent = String(state.gallery.length);
+    if (ovViews) ovViews.textContent = String(state.statsTotal.views || 0);
+    if (ovLikes) ovLikes.textContent = String(state.statsTotal.likes || 0);
+    var mediaBytes = 0;
+    state.media.forEach(function (m) { mediaBytes += (m && m.size) || 0; });
+    if (ovMediaSize) ovMediaSize.textContent = formatOverviewBytes(mediaBytes);
+    if (ovMediaSub) ovMediaSub.textContent = state.media.length + ' 个上传文件';
+  }
+  document.querySelectorAll('[data-ov-tab]').forEach(function (card) {
+    card.addEventListener('click', function () {
+      var tab = card.getAttribute('data-ov-tab');
+      if (tab) switchTab(tab);
+    });
+  });
+  if (quickMomBtn) {
+    quickMomBtn.addEventListener('click', function () {
+      switchTab('moments');
+      var mt = document.getElementById('mom-text');
+      if (mt) { mt.focus(); mt.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    });
+  }
 
   /* Studio Day/Night Theme Toggle (shared with public site via asmblog-theme) */
   function syncStudioThemeUI() {
@@ -2679,13 +2891,18 @@
       if (kind === 'h2') insertAtCursor('\n## ', '\n');
       else if (kind === 'bold') insertAtCursor('**', '**');
       else if (kind === 'italic') insertAtCursor('*', '*');
+      else if (kind === 'del') insertAtCursor('~~', '~~');
+      else if (kind === 'spoiler') insertAtCursor('||', '||');
+      else if (kind === 'task') insertAtCursor('\n- [ ] ', '\n');
+      else if (kind === 'callout') insertAtCursor('\n> [!TIP]\n> ', '\n');
+      else if (kind === 'table') insertAtCursor('\n| 项目 | 说明 | 备注 |\n| --- | --- | --- |\n| ', ' | 内容 | ✦ |\n');
       else if (kind === 'quote') insertAtCursor('\n> ', '\n');
       else if (kind === 'code') insertAtCursor('\n```\n', '\n```\n');
       else if (kind === 'link') insertAtCursor('[链接文字](', ')');
     });
   });
 
-  /* Safe Lightweight Markdown Preview */
+  /* Safe Lightweight Markdown Preview (1:1 synced with x86-64 markdown.s) */
   function safeUrl(u) {
     u = (u || '').trim();
     if (/^(https?:\/\/|\/|#)/i.test(u)) return u;
@@ -2710,11 +2927,44 @@
       return '<a href="' + esc(safeUrl(url)) + '" target="_blank">' + txt + '</a>';
     });
     out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
-    out = out.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+    out = out.replace(/~~((?:(?!~~).)+)~~/g, '<del>$1</del>');
+    out = out.replace(/\|\|((?:(?!\|\|).)+)\|\|/g, '<span class="md-spoiler" title="防剧透黑幕">$1</span>');
     out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
     out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
     return out;
   }
+  function splitTableRow(line) {
+    var s = line.trim();
+    if (s[0] === '|') s = s.slice(1);
+    if (s.length && s[s.length - 1] === '|' && (s.length < 2 || s[s.length - 2] !== '|' || (s.length >= 3 && s[s.length - 3] === '|'))) {
+      s = s.slice(0, -1);
+    }
+    var cells = [], cur = '', inCode = false;
+    for (var i = 0; i < s.length; i++) {
+      var ch = s[i];
+      if (ch === '`') { inCode = !inCode; cur += ch; continue; }
+      if (!inCode && ch === '|') {
+        if (s[i + 1] === '|') { cur += '||'; i++; continue; }
+        cells.push(cur.trim());
+        cur = '';
+        continue;
+      }
+      cur += ch;
+    }
+    cells.push(cur.trim());
+    return cells;
+  }
+  function isTableSepLine(line) {
+    var t = (line || '').trim();
+    return t.length >= 3 && t.indexOf('|') !== -1 && t.indexOf('-') !== -1 && /^[\|\-:\s]+$/.test(t);
+  }
+  var CALLOUT_META = {
+    NOTE: { cls: 'is-note', title: '✦ 笔记' },
+    TIP: { cls: 'is-tip', title: '💡 小贴士' },
+    IMPORTANT: { cls: 'is-important', title: '📌 重要' },
+    WARNING: { cls: 'is-warning', title: '⚠️ 注意' },
+    CAUTION: { cls: 'is-caution', title: '🔥 警示' }
+  };
   function renderPreview() {
     clearTimeout(previewTimer);
     var lines = (fContent.value || '').replace(/\r\n/g, '\n').split('\n');
@@ -2722,36 +2972,86 @@
     var inCode = false;
     var codeBuf = [];
     var listTag = '';
-    function closeList() { if (listTag) { html.push('</' + listTag + '>'); listTag = ''; } }
+    var inTable = false;
+    var calloutOpen = false;
+    var calloutHasBody = false;
+    function closeAll() {
+      if (listTag) { html.push('</' + listTag + '>'); listTag = ''; }
+      if (inTable) { html.push('</tbody></table></div>'); inTable = false; }
+      if (calloutOpen) { html.push('</p></div>'); calloutOpen = false; calloutHasBody = false; }
+    }
 
     for (var i = 0; i < lines.length; i++) {
       var ln = lines[i];
       if (/^```/.test(ln)) {
-        closeList();
+        closeAll();
         if (!inCode) { inCode = true; codeBuf = []; }
         else { html.push('<pre><code>' + esc(codeBuf.join('\n')) + '</code></pre>'); inCode = false; }
         continue;
       }
       if (inCode) { codeBuf.push(ln); continue; }
-      if (!ln.trim()) { closeList(); continue; }
-      if (/^(\*{3,}|-{3,}|_{3,})\s*$/.test(ln.trim())) { closeList(); html.push('<hr>'); continue; }
+      if (!ln.trim()) { closeAll(); continue; }
+      if (/^(\*{3,}|-{3,}|_{3,})\s*$/.test(ln.trim())) { closeAll(); html.push('<hr>'); continue; }
       var hm = ln.match(/^(#{1,4})\s+(.*)$/);
-      if (hm) { closeList(); var lvl = hm[1].length; html.push('<h' + lvl + '>' + mdInline(hm[2]) + '</h' + lvl + '>'); continue; }
-      if (/^>\s?/.test(ln)) { closeList(); html.push('<blockquote>' + mdInline(ln.replace(/^>\s?/, '')) + '</blockquote>'); continue; }
-      if (/^[-*]\s+/.test(ln)) {
-        if (listTag !== 'ul') { closeList(); html.push('<ul>'); listTag = 'ul'; }
-        html.push('<li>' + mdInline(ln.replace(/^[-*]\s+/, '')) + '</li>');
+      if (hm) { closeAll(); var lvl = hm[1].length; html.push('<h' + lvl + '>' + mdInline(hm[2]) + '</h' + lvl + '>'); continue; }
+      if (/^>\s?/.test(ln)) {
+        var bqTxt = ln.replace(/^>\s?/, '').trim();
+        if (calloutOpen) {
+          if (bqTxt) {
+            if (calloutHasBody) html.push('<br>');
+            html.push(mdInline(bqTxt));
+            calloutHasBody = true;
+          }
+          continue;
+        }
+        var cm = bqTxt.match(/^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*(.*)$/i);
+        if (cm) {
+          closeAll();
+          var meta = CALLOUT_META[cm[1].toUpperCase()] || CALLOUT_META.NOTE;
+          html.push('<div class="md-callout ' + meta.cls + '"><div class="md-callout-title">' + meta.title + '</div><p>');
+          calloutOpen = true;
+          calloutHasBody = false;
+          if (cm[2]) { html.push(mdInline(cm[2])); calloutHasBody = true; }
+          continue;
+        }
+        closeAll();
+        html.push('<blockquote>' + mdInline(bqTxt) + '</blockquote>');
         continue;
       }
-      if (/^\d+\.\s+/.test(ln)) {
-        if (listTag !== 'ol') { closeList(); html.push('<ol>'); listTag = 'ol'; }
-        html.push('<li>' + mdInline(ln.replace(/^\d+\.\s+/, '')) + '</li>');
+      if (inTable && ln.indexOf('|') !== -1) {
+        html.push('<tr>' + splitTableRow(ln).map(function (c) { return '<td>' + mdInline(c) + '</td>'; }).join('') + '</tr>');
         continue;
       }
-      closeList();
+      if (!inTable && ln.indexOf('|') !== -1 && i + 1 < lines.length && isTableSepLine(lines[i + 1])) {
+        closeAll();
+        html.push('<div class="md-table-wrap"><table class="md-table"><thead><tr>' +
+          splitTableRow(ln).map(function (c) { return '<th>' + mdInline(c) + '</th>'; }).join('') +
+          '</tr></thead><tbody>');
+        inTable = true;
+        i++;
+        continue;
+      }
+      if (/^\s*[-*]\s+/.test(ln)) {
+        if (listTag !== 'ul') { closeAll(); html.push('<ul>'); listTag = 'ul'; }
+        var item = ln.replace(/^\s*[-*]\s+/, '');
+        var tm = item.match(/^\[([ xX])\]\s+(.*)$/);
+        if (tm) {
+          var done = tm[1].toLowerCase() === 'x';
+          html.push('<li class="task-item' + (done ? ' is-done' : '') + '"><span class="task-box">' + (done ? '✓' : '') + '</span>' + mdInline(tm[2]) + '</li>');
+        } else {
+          html.push('<li>' + mdInline(item) + '</li>');
+        }
+        continue;
+      }
+      if (/^\s*\d+\.\s+/.test(ln)) {
+        if (listTag !== 'ol') { closeAll(); html.push('<ol>'); listTag = 'ol'; }
+        html.push('<li>' + mdInline(ln.replace(/^\s*\d+\.\s+/, '')) + '</li>');
+        continue;
+      }
+      closeAll();
       html.push('<p>' + mdInline(ln) + '</p>');
     }
-    closeList();
+    closeAll();
     if (inCode) html.push('<pre><code>' + esc(codeBuf.join('\n')) + '</code></pre>');
     mdPreview.innerHTML = html.join('') || '<p style="color:var(--muted)">预览区为空，开始输入正文吧～</p>';
   }
@@ -2803,6 +3103,8 @@
   /* Reset Editor for New Post */
   function resetEditor() {
     state.editingSlug = '';
+    state.editingLocked = false;
+    state.clearPassPending = false;
     state.dirty = false;
     clearTimeout(state.draftTimer);
     fTitle.value = '';
@@ -2814,8 +3116,10 @@
     fSummary.value = '';
     fCover.value = '';
     fContent.value = '';
+    if (fPostPass) fPostPass.value = '';
     fDraft.checked = false;
     if (fPinned) fPinned.checked = false;
+    syncLockUI();
     coverStatus.textContent = '';
     imgStatus.textContent = '';
     setUploadProgress(-1);
@@ -2862,6 +3166,7 @@
       .filter(function (t, i, arr) { return arr.indexOf(t) === i; })
       .join(', ');
     fTags.value = normTags;
+    var newPostPw = fPostPass ? fPostPass.value.trim() : '';
     var payload = {
       title: title,
       slug: slug,
@@ -2874,9 +3179,15 @@
       pinned: (fPinned && fPinned.checked) ? 'true' : 'false',
       content: fContent.value
     };
+    if (newPostPw) payload.password = newPostPw;
+    else if (state.clearPassPending) payload.clear_password = 'true';
     api('POST', '/api/studio/posts', payload)
       .then(function (res) {
         state.editingSlug = res.slug;
+        if (newPostPw) { state.editingLocked = true; state.clearPassPending = false; }
+        else if (state.clearPassPending) { state.editingLocked = false; state.clearPassPending = false; }
+        if (fPostPass) fPostPass.value = '';
+        syncLockUI();
         state.dirty = false;
         clearTimeout(state.draftTimer);
         clearLocalDraft();
@@ -2994,6 +3305,7 @@
         : '';
       var catBadge = p.category ? '<span class="badge badge-lilac">✦ ' + esc(p.category) + '</span>' : '';
       var pinBadge = p.pinned ? '<span class="badge badge-pink">📌 置顶</span>' : '';
+      var lockBadge = p.locked ? '<span class="badge badge-lilac">🔒 加密</span>' : '';
       var draftBadge = p.draft ? '<span class="badge badge-draft">草稿</span>' : '<span class="badge">已发布</span>';
       var toggleLabel = p.draft ? '立即发布' : '转草稿';
       var pinToggleLabel = p.pinned ? '取消置顶' : '📌 置顶';
@@ -3006,7 +3318,7 @@
           '<div class="post-row-info">' +
             '<div class="post-row-title">' + esc(p.title) + '</div>' +
             '<div class="post-row-meta">' +
-              pinBadge + draftBadge + catBadge +
+              pinBadge + lockBadge + draftBadge + catBadge +
               '<span>' + esc(p.date) + '</span>' +
               '<span>👁 ' + (st.views || 0) + ' · ♥ ' + (st.likes || 0) + '</span>' +
               '<span>/' + esc(p.slug) + '</span>' +
@@ -3048,6 +3360,8 @@
       api('GET', '/api/studio/posts/' + encodeURIComponent(slug))
         .then(function (p) {
           state.editingSlug = p.slug;
+          state.editingLocked = !!p.locked;
+          state.clearPassPending = false;
           state.dirty = false;
           clearTimeout(state.draftTimer);
           fTitle.value = p.title || '';
@@ -3058,8 +3372,10 @@
           fSummary.value = p.summary || '';
           fCover.value = p.cover || '';
           fContent.value = p.content || '';
+          if (fPostPass) fPostPass.value = '';
           fDraft.checked = !!p.draft;
           if (fPinned) fPinned.checked = !!p.pinned;
+          syncLockUI();
           renderCats();
           fCat.value = p.category || '';
           syncCoverUI();
@@ -3409,6 +3725,7 @@
 
   function renderGalleryAdmin() {
     if (cntGallery) cntGallery.textContent = String(state.gallery.length);
+    renderOverview();
     if (!galAdminList) return;
     if (!state.gallery.length) {
       galAdminList.innerHTML = '<p style="color:var(--muted);grid-column:1/-1;text-align:center;padding:24px 0">精选画廊还是空的～ 点击上方上传高质量美图，或去「🗂️ 媒体库」挑图加进来吧 ✦</p>';
@@ -3557,6 +3874,7 @@
   function renderMedia() {
     if (!mediaGrid) return;
     if (cntMedia) cntMedia.textContent = String(state.media.length);
+    renderOverview();
     var totalBytes = 0, unusedCnt = 0, unusedBytes = 0;
     state.media.forEach(function (m) {
       totalBytes += (m.size || 0);
@@ -4134,6 +4452,7 @@
 
   function renderMomentsAdmin() {
     if (cntMoments) cntMoments.textContent = String(state.moments.length);
+    renderOverview();
     if (!momAdminList) return;
     if (!state.moments.length) {
       momAdminList.innerHTML = '<p class="field-hint" style="text-align:center;padding:18px 0">还没有发过碎碎念～ 在上方输入框随手记录今天的小确幸吧 ✦</p>';
@@ -4515,6 +4834,7 @@
       renderAboutAdmin();
       renderBgmAdmin();
       renderMedia();
+      renderOverview();
       applySettingsUI(res[2]);
     });
   }

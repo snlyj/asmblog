@@ -332,19 +332,19 @@ def test_server():
         st_404, hd_404, _ = http_req("/does-not-exist", headers={"If-None-Match": "*"})
         assert_eq(st_404, 404, "404 must ignore If-None-Match")
 
-        st_imm, hdrs_imm, css_v20 = http_req("/static/sky-ribbon.css?v=20")
+        st_imm, hdrs_imm, css_v21 = http_req("/static/sky-ribbon.css?v=21")
         assert_eq(st_imm, 200, "versioned static css 200")
         assert "immutable" in hdrs_imm.get("Cache-Control", ""), f"expected immutable on versioned URL: {hdrs_imm}"
-        css_rules = re.sub(rb"/\*[\s\S]*?\*/", b"", css_v20)
+        css_rules = re.sub(rb"/\*[\s\S]*?\*/", b"", css_v21)
         for forbidden in (b"100dvh", b"backdrop-filter", b"filter: blur", b"position: sticky", b"--surface-soft"):
             assert forbidden not in css_rules, f"forbidden/broken CSS rule found: {forbidden!r}"
-        for required_css in (b"hover: hover", b"contain: layout style", b".lightbox", b".lightbox-badge", b".prose-video", b".pjax-loader", b".post-grid", b".pin-badge", b".gallery-masonry", b".about-hero-card", b".friends-grid", b".bgm-dock", b"visibility: hidden", b".draft-preview-banner", b".like-btn", b".moments-feed", b".moment-card", b".home-moment-bar", b".related-card", b".resume-pill", b".cmd-quick-row", b".toc-desktop", b".toc-mobile", b".toc-sheet", b".article-fabs", b".cmd-modal", b".font-size-ctrl", b".sky-toast", b".search-hl", b".archive-year", b".comments-card"):
+        for required_css in (b"hover: hover", b"contain: layout style", b".md-spoiler", b".md-callout", b".md-table", b".task-item", b".post-lock-card", b".lock-badge", b".hl-kw", b".lightbox", b".lightbox-badge", b".prose-video", b".pjax-loader", b".post-grid", b".pin-badge", b".gallery-masonry", b".about-hero-card", b".friends-grid", b".bgm-dock", b"visibility: hidden", b".draft-preview-banner", b".like-btn", b".moments-feed", b".moment-card", b".home-moment-bar", b".related-card", b".resume-pill", b".cmd-quick-row", b".toc-desktop", b".toc-mobile", b".toc-sheet", b".article-fabs", b".cmd-modal", b".font-size-ctrl", b".sky-toast", b".search-hl", b".archive-year", b".comments-card"):
             assert required_css in css_rules, f"missing expected UI CSS rule: {required_css!r}"
 
-        st_js, _, js_v20 = http_req("/static/sky-ribbon.js?v=20")
+        st_js, _, js_v21 = http_req("/static/sky-ribbon.js?v=21")
         assert_eq(st_js, 200, "versioned static js 200")
-        for required_js in (b"img-lightbox", b"extractOrigUrl", b"loadedOrigs", b"zoomLightboxAt", b"preloadAdjacent", b"enhanceVideos", b"initGallery", b"initAbout", b"initMoments", b"initArticleStats", b"initRelatedPosts", b"initReadingResume", b"initHomeEnhancements", b"formatRelativeTime", b"formatMomentText", b"syncThemeColor", b"initBgmPlayer", b"pauseBgm", b"ring-progress", b"pjax-loader", b"initArticleExtras", b"initArchiveYears", b"initComments", b"syncGiscusTheme", b"setLightboxZoom", b"showToast", b"highlightText", b"openCmdSearch", b"openTocSheet", b"applyFontSize", b"scrollMemo", b"touchstart", b"pointerenter", b"scheduleMetrics", b"runWhenIdle", b"fetchJsonCached", b"patchStatsCache", b"navSeq"):
-            assert required_js in js_v20, f"missing expected UI JS feature: {required_js!r}"
+        for required_js in (b"img-lightbox", b"extractOrigUrl", b"loadedOrigs", b"zoomLightboxAt", b"preloadAdjacent", b"enhanceVideos", b"highlightCodeEl", b"enhanceSpoilers", b"initPostUnlock", b"initGallery", b"initAbout", b"initMoments", b"initArticleStats", b"initRelatedPosts", b"initReadingResume", b"initHomeEnhancements", b"formatRelativeTime", b"formatMomentText", b"syncThemeColor", b"initBgmPlayer", b"pauseBgm", b"ring-progress", b"pjax-loader", b"initArticleExtras", b"initArchiveYears", b"initComments", b"syncGiscusTheme", b"setLightboxZoom", b"showToast", b"highlightText", b"openCmdSearch", b"openTocSheet", b"applyFontSize", b"scrollMemo", b"touchstart", b"pointerenter", b"scheduleMetrics", b"runWhenIdle", b"fetchJsonCached", b"patchStatsCache", b"navSeq"):
+            assert required_js in js_v21, f"missing expected UI JS feature: {required_js!r}"
         st_mf, h_mf, b_mf = http_req("/static/manifest.json?v=1")
         assert_eq(st_mf, 200, "GET /static/manifest.json?v=1")
         assert "application/json" in h_mf.get("Content-Type", "") and "immutable" in h_mf.get("Cache-Control", "") and json.loads(b_mf)["display"] == "standalone"
@@ -946,7 +946,195 @@ def test_server():
         assert_eq(sg_after["giscus_repo"], "snlyj/asmblog")
         assert_eq(sg_after["giscus_category_id"], "DIC_kwDOTest456")
         assert_eq(http_req("/studio")[0], 404, "old /studio must 404 after studio_path changed")
-        assert_eq(http_req("/my-secret-room")[0], 200, "new custom studio_path must return 200")
+        st_sr, _, b_sr = http_req("/my-secret-room")
+        assert_eq(st_sr, 200, "new custom studio_path must return 200")
+        assert b"studio-overview" in b_sr and b"f-post-pass" in b_sr and b"quick-mom-btn" in b_sr, "Studio v1.6.0 UI missing"
+
+        # 8b. v1.6.0 Rich Markdown Extensions (Table + Spoiler + Strikethrough + Task Lists + Callouts + XSS)
+        temp_files.append(os.path.join(SITE, "content/posts/rich-md-test.md"))
+        temp_files.append(os.path.join(SITE, "content/posts/secret-diary-test.md"))
+        rich_md = (
+            "Hello ~~old~~ and ||secret <script>x</script> spoiler||!\n\n"
+            "> [!TIP]\n"
+            "> First tip line\n"
+            "> Second **bold** line\n\n"
+            "- [x] Done task\n"
+            "- [ ] Todo task\n\n"
+            "| Name | Secret |\n"
+            "| --- | :---: |\n"
+            "| Alice | ||hidden|| |\n"
+            "| Bob | `a | b` |\n"
+            "| Carol | ||end-no-pipe||\n"
+        )
+        st_rm, _, _ = http_req(
+            "/api/studio/posts",
+            method="POST",
+            headers={**cookie_hdr, "Content-Type": "application/json"},
+            data=json.dumps({
+                "title": "Rich Markdown Showcase",
+                "slug": "rich-md-test",
+                "date": "2026-12-01",
+                "category": "测试分类",
+                "tags": "md, test",
+                "summary": "Rich MD test",
+                "draft": "false",
+                "content": rich_md,
+            }).encode(),
+        )
+        assert_eq(st_rm, 200, "create rich markdown post")
+        st_rmp, _, b_rmp = http_req("/post/rich-md-test/")
+        assert_eq(st_rmp, 200, "GET rich markdown post")
+        rmp_html = b_rmp.decode("utf-8")
+        assert "<del>old</del>" in rmp_html, "strikethrough missing"
+        assert 'class="md-spoiler"' in rmp_html and "&lt;script&gt;x&lt;/script&gt;" in rmp_html, "spoiler XSS not escaped"
+        assert "<script>x</script>" not in rmp_html, "raw script leaked in spoiler"
+        assert 'class="md-callout is-tip"' in rmp_html and "First tip line<br>Second <strong>bold</strong> line" in rmp_html, "callout rendering broken"
+        assert 'class="task-item is-done"' in rmp_html and 'class="task-item">' in rmp_html, "task list rendering broken"
+        assert '<table class="md-table"><thead><tr><th>Name</th><th>Secret</th></tr></thead><tbody>' in rmp_html, "table header broken"
+        assert '<td>Alice</td><td><span class="md-spoiler"' in rmp_html and '<td>Bob</td><td><code>a | b</code></td>' in rmp_html, "table cells with spoiler/code pipe broken"
+        assert '<td>Carol</td><td><span class="md-spoiler"' in rmp_html and '>end-no-pipe</span></td>' in rmp_html, "trailing spoiler without closing table pipe broken"
+
+        # Verify category page heading renders active_category cleanly (regression check)
+        st_cp, _, b_cp = http_req("/category/" + urllib.parse.quote("测试分类") + "/")
+        assert_eq(st_cp, 200, "GET category page")
+        assert "<h1>测试分类</h1>" in b_cp.decode("utf-8"), "category page h1 must render active_category"
+
+        # 8c. v1.6.0 Password-Protected Private Posts (Zero-Leak + Unlock Cookie + Password Rotation + SSG)
+        secret_needle = "TOP_SECRET_DIARY_TOKEN_9981"
+        secret_sum = "PRIVATE_SUMMARY_SECRET_7742"
+        st_lp, _, _ = http_req(
+            "/api/studio/posts",
+            method="POST",
+            headers={**cookie_hdr, "Content-Type": "application/json"},
+            data=json.dumps({
+                "title": "Secret Diary",
+                "slug": "secret-diary-test",
+                "date": "2026-12-01",
+                "category": "",
+                "tags": "diary",
+                "summary": secret_sum,
+                "draft": "false",
+                "password": "sakura-secret",
+                "content": f"My private thoughts: {secret_needle}",
+            }).encode(),
+        )
+        assert_eq(st_lp, 200, "create password-protected post")
+
+        # Guest sees lock gate, ZERO secret body/summary in post, RSS, search-index, or /search
+        st_g, h_g, b_g = http_req("/post/secret-diary-test/")
+        assert_eq(st_g, 200, "guest GET locked post returns 200 gate")
+        assert "no-store" in h_g.get("Cache-Control", ""), "locked post must send no-store"
+        g_html = b_g.decode("utf-8")
+        assert 'id="post-lock-card"' in g_html and secret_needle not in g_html and secret_sum not in g_html, "guest locked gate leaked secret!"
+        assert secret_sum not in http_req("/rss.xml")[2].decode("utf-8"), "RSS leaked locked post summary"
+        assert secret_sum not in http_req("/search-index.json")[2].decode("utf-8"), "search-index leaked locked post summary"
+        assert "secret-diary-test" not in http_req("/search/?q=" + secret_needle)[2].decode("utf-8"), "server search oracle leaked locked post body"
+
+        # Logged-in Studio author can read locked post directly without unlock cookie
+        st_au, _, b_au = http_req("/post/secret-diary-test/", headers=cookie_hdr)
+        assert_eq(st_au, 200, "authed author GET locked post")
+        assert secret_needle in b_au.decode("utf-8") and 'id="post-lock-card"' not in b_au.decode("utf-8"), "author should bypass lock gate"
+
+        # Wrong password -> 401
+        st_wp, _, _ = http_req(
+            "/api/post/unlock",
+            method="POST",
+            headers={"Content-Type": "application/json"},
+            data=json.dumps({"slug": "secret-diary-test", "password": "wrong-password"}).encode(),
+        )
+        assert_eq(st_wp, 401, "wrong post password must return 401")
+
+        # Correct password -> 200 + HttpOnly per-post cookie (works with AND without trailing slash!)
+        st_ok, h_ok, _ = http_req(
+            "/api/post/unlock",
+            method="POST",
+            headers={"Content-Type": "application/json"},
+            data=json.dumps({"slug": "secret-diary-test", "password": "sakura-secret"}).encode(),
+        )
+        assert_eq(st_ok, 200, "correct post password unlock")
+        ul_sc = h_ok.get("Set-Cookie", "")
+        assert "asmblog_unlock=" in ul_sc and "Path=/post/secret-diary-test;" in ul_sc and "HttpOnly" in ul_sc, f"bad unlock cookie: {ul_sc}"
+        ul_hdr = {"Cookie": ul_sc.split(";", 1)[0]}
+
+        st_u1, h_u1, b_u1 = http_req("/post/secret-diary-test/", headers=ul_hdr)
+        assert_eq(st_u1, 200, "unlocked GET with slash")
+        assert "no-store" in h_u1.get("Cache-Control", "") and secret_needle in b_u1.decode("utf-8"), "unlocked post must render body"
+        st_u2, _, b_u2 = http_req("/post/secret-diary-test", headers=ul_hdr)
+        assert_eq(st_u2, 200, "unlocked GET without slash")
+        assert secret_needle in b_u2.decode("utf-8"), "unlocked post without slash must render body"
+
+        # Updating post without password/clear_password preserves lock AND keeps existing cookie valid
+        st_keep, _, _ = http_req(
+            "/api/studio/posts",
+            method="POST",
+            headers={**cookie_hdr, "Content-Type": "application/json"},
+            data=json.dumps({
+                "title": "Secret Diary Updated",
+                "slug": "secret-diary-test",
+                "date": "2026-12-01",
+                "tags": "diary",
+                "summary": secret_sum,
+                "draft": "false",
+                "pinned": "true",
+                "content": f"My private thoughts: {secret_needle}",
+            }).encode(),
+        )
+        assert_eq(st_keep, 200, "update locked post keeping password")
+        assert secret_needle not in http_req("/post/secret-diary-test/")[2].decode("utf-8"), "lock must be preserved on edit"
+        assert secret_needle in http_req("/post/secret-diary-test/", headers=ul_hdr)[2].decode("utf-8"), "same password keeps cookie valid"
+
+        # Rotating post password MUST immediately invalidate old unlock cookie!
+        st_rot, _, _ = http_req(
+            "/api/studio/posts",
+            method="POST",
+            headers={**cookie_hdr, "Content-Type": "application/json"},
+            data=json.dumps({
+                "title": "Secret Diary Rotated",
+                "slug": "secret-diary-test",
+                "date": "2026-12-01",
+                "tags": "diary",
+                "summary": secret_sum,
+                "draft": "false",
+                "password": "new-secret-pw",
+                "content": f"My private thoughts: {secret_needle}",
+            }).encode(),
+        )
+        assert_eq(st_rot, 200, "rotate post password")
+        assert secret_needle not in http_req("/post/secret-diary-test/", headers=ul_hdr)[2].decode("utf-8"), "password rotation must invalidate old unlock cookies!"
+
+        # SSG build must NEVER leak locked post content into static dist/
+        ssg_lock_tmp = tempfile.mkdtemp(prefix="asmblog_lock_ssg_")
+        try:
+            subprocess.run([BIN, "build", "-d", SITE, "-o", ssg_lock_tmp], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            ssg_post = open(os.path.join(ssg_lock_tmp, "post/secret-diary-test/index.html"), "r", encoding="utf-8").read()
+            assert 'id="post-lock-card"' in ssg_post and secret_needle not in ssg_post, "SSG leaked locked post content!"
+        finally:
+            shutil.rmtree(ssg_lock_tmp, ignore_errors=True)
+
+        # Clear password -> becomes publicly readable
+        st_clr, _, _ = http_req(
+            "/api/studio/posts",
+            method="POST",
+            headers={**cookie_hdr, "Content-Type": "application/json"},
+            data=json.dumps({
+                "title": "Secret Diary Public",
+                "slug": "secret-diary-test",
+                "date": "2026-12-01",
+                "tags": "diary",
+                "summary": secret_sum,
+                "draft": "false",
+                "clear_password": "true",
+                "content": f"My private thoughts: {secret_needle}",
+            }).encode(),
+        )
+        assert_eq(st_clr, 200, "clear post password")
+        assert secret_needle in http_req("/post/secret-diary-test/")[2].decode("utf-8"), "cleared post must be public"
+
+        # Clean up test posts & category
+        assert_eq(http_req("/api/studio/posts/rich-md-test", method="DELETE", headers=cookie_hdr)[0], 200, "delete rich-md-test")
+        assert_eq(http_req("/api/studio/posts/secret-diary-test", method="DELETE", headers=cookie_hdr)[0], 200, "delete secret-diary-test")
+        http_req("/api/studio/categories/delete", method="POST", headers={**cookie_hdr, "Content-Type": "application/json"}, data=json.dumps({"name": "测试分类"}).encode())
+        print("[PASS] v1.6.0 Rich Markdown (table/spoiler/callout/task/del) & Private Locked Posts (zero-leak/unlock/rotation/SSG)")
 
         # Logout revokes session server-side (reusing old cookie must immediately return 401)
         st_lo, h_lo, _ = http_req("/api/studio/logout", method="POST", headers=cookie_hdr)
