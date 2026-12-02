@@ -1095,7 +1095,7 @@
         batchIdx++;
         triggerRevealNode(el, delay, 'sr-in');
       }
-    }, { rootMargin: '0px 0px -28px 0px', threshold: 0.01 });
+    }, { rootMargin: '0px 0px 48px 0px', threshold: 0.01 });
     return scrollIO;
   }
 
@@ -2095,7 +2095,53 @@
       });
   }
 
+  var giscusWarmed = false;
+  var giscusScriptPreloaded = false;
+  var giscusMsgBound = false;
+  var activeGiscusOnReady = null;
+
+  function warmGiscus(preloadScript) {
+    var head = document.head || document.documentElement;
+    if (!head) return;
+    if (!giscusWarmed) {
+      giscusWarmed = true;
+      ['https://giscus.app', 'https://avatars.githubusercontent.com'].forEach(function (origin) {
+        var pre = document.createElement('link');
+        pre.rel = 'preconnect';
+        pre.href = origin;
+        pre.crossOrigin = 'anonymous';
+        head.appendChild(pre);
+      });
+      var dns = document.createElement('link');
+      dns.rel = 'dns-prefetch';
+      dns.href = 'https://giscus.app';
+      head.appendChild(dns);
+    }
+    if (preloadScript && !giscusScriptPreloaded && !saveData) {
+      giscusScriptPreloaded = true;
+      var pl = document.createElement('link');
+      pl.rel = 'preload';
+      pl.as = 'script';
+      pl.href = 'https://giscus.app/client.js';
+      pl.crossOrigin = 'anonymous';
+      head.appendChild(pl);
+    }
+  }
+
+  function ensureGiscusMessageListener() {
+    if (giscusMsgBound) return;
+    giscusMsgBound = true;
+    window.addEventListener('message', function (e) {
+      if (e.origin !== 'https://giscus.app' || !e.data || !e.data.giscus) return;
+      if (typeof activeGiscusOnReady === 'function') {
+        activeGiscusOnReady();
+      }
+      if (e.data.giscus.resizeHeight) scheduleMetrics();
+    });
+  }
+
   function initComments() {
+    activeGiscusOnReady = null;
     var card = document.getElementById('comments-card');
     var mount = document.getElementById('giscus-mount');
     if (!card || !mount || card.dataset.giscusInit) return;
@@ -2108,11 +2154,56 @@
       return;
     }
     card.dataset.giscusInit = '1';
+    warmGiscus(true);
+    ensureGiscusMessageListener();
+
+    var readyTimer = null;
+    var timeoutTimer = null;
+    var isReady = false;
+
+    function markReady() {
+      if (isReady || !mount.isConnected) return;
+      isReady = true;
+      clearTimeout(readyTimer);
+      clearTimeout(timeoutTimer);
+      mount.classList.add('is-ready');
+      scheduleMetrics();
+    }
+
+    function showRetry(msg) {
+      if (isReady || !mount.isConnected) return;
+      var skel = mount.querySelector('.comments-skeleton');
+      if (!skel) return;
+      skel.innerHTML =
+        '<p class="cmt-skel-hint">' + esc(msg || '评论区连接稍慢，可以点下面重新加载哦～') + '</p>' +
+        '<button type="button" class="cmt-retry-btn">✦ 重新加载评论区</button>';
+      var retryBtn = skel.querySelector('.cmt-retry-btn');
+      if (retryBtn) {
+        retryBtn.addEventListener('click', function () {
+          card.dataset.giscusLoaded = '';
+          loadGiscus();
+        });
+      }
+    }
 
     function loadGiscus() {
-      if (card.dataset.giscusLoaded) return;
+      if (!card.isConnected || card.dataset.giscusLoaded) return;
       card.dataset.giscusLoaded = '1';
-      mount.innerHTML = '';
+      isReady = false;
+      clearTimeout(readyTimer);
+      clearTimeout(timeoutTimer);
+      mount.classList.remove('is-ready');
+      mount.innerHTML =
+        '<div class="comments-skeleton" aria-hidden="true">' +
+          '<div class="cmt-skel-box"></div>' +
+          '<div class="cmt-skel-row"><span class="cmt-skel-dot"></span><span class="cmt-skel-line"></span></div>' +
+          '<div class="cmt-skel-row"><span class="cmt-skel-dot"></span><span class="cmt-skel-line is-short"></span></div>' +
+          '<p class="cmt-skel-hint">✦ 正在连接 GitHub Discussions 评论区…</p>' +
+        '</div>' +
+        '<div class="giscus-host"></div>';
+      var host = mount.querySelector('.giscus-host');
+      activeGiscusOnReady = markReady;
+
       var sc = document.createElement('script');
       sc.src = 'https://giscus.app/client.js';
       sc.async = true;
@@ -2128,21 +2219,34 @@
       sc.setAttribute('data-input-position', 'top');
       sc.setAttribute('data-theme', giscusThemeFor(root.getAttribute('data-theme')));
       sc.setAttribute('data-lang', 'zh-CN');
-      sc.setAttribute('data-loading', 'lazy');
-      mount.appendChild(sc);
+      sc.onload = function () {
+        if (!mount.isConnected) return;
+        var iframe = host.querySelector('iframe.giscus-frame');
+        if (iframe) {
+          iframe.addEventListener('load', function () {
+            readyTimer = setTimeout(markReady, 180);
+          }, { once: true });
+        }
+      };
+      sc.onerror = function () {
+        showRetry('评论区脚本连接失败，请检查网络后重试');
+      };
+      host.appendChild(sc);
+
+      timeoutTimer = setTimeout(function () {
+        if (!isReady && mount.isConnected) {
+          var iframe = host.querySelector('iframe.giscus-frame');
+          if (iframe && iframe.getBoundingClientRect().height > 60) {
+            markReady();
+          } else {
+            showRetry('GitHub 评论区响应较慢，可继续等待或点击重试');
+          }
+        }
+      }, 12000);
     }
 
-    if ('IntersectionObserver' in window) {
-      var io = new IntersectionObserver(function (entries) {
-        if (entries.some(function (en) { return en.isIntersecting; })) {
-          io.disconnect();
-          loadGiscus();
-        }
-      }, { rootMargin: '260px 0px' });
-      io.observe(card);
-    } else {
-      loadGiscus();
-    }
+    // Boot immediately in background right after post paints (zero scroll-wait!)
+    setTimeout(loadGiscus, 30);
   }
 
   function isSafeFrontUrl(u) {
@@ -3185,6 +3289,7 @@
         var cc = (resp.headers.get('cache-control') || '').toLowerCase();
         var noStore = cc.indexOf('no-store') !== -1;
         return resp.text().then(function (html) {
+          if (html.indexOf('id="comments-card"') !== -1) warmGiscus(true);
           if (noStore) {
             var cur = prefetchCache.get(urlStr);
             if (cur && cur.promise === p) prefetchCache.delete(urlStr);
