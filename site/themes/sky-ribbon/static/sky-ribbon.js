@@ -269,6 +269,7 @@
       recalcMetrics();
       updateNavState();
       syncCatBarFade();
+      syncAllCatSliders(true);
     });
   }, { passive: true });
   window.addEventListener('load', scheduleMetrics, { passive: true });
@@ -829,14 +830,14 @@
     lb.badge.className = 'lightbox-badge' + (isHd ? ' is-hd' : '');
   }
 
-  function showLightboxIndex(i) {
+  function showLightboxIndex(i, skipTransform) {
     if (!lb.items.length) return;
     lb.scale = 1;
     lb.tx = 0;
     lb.ty = 0;
     lb.ptrs.clear();
     lb.dragAxis = '';
-    applyLightboxTransform(false);
+    if (!skipTransform) applyLightboxTransform(false);
 
     lb.idx = (i + lb.items.length) % lb.items.length;
     var item = lb.items[lb.idx];
@@ -885,8 +886,21 @@
     closeCmdSearch();
     document.querySelectorAll('video').forEach(function (v) { try { v.pause(); } catch (_) {} });
     lb.items = items;
-    showLightboxIndex(startIdx);
-    lb.el.classList.add('is-open');
+    lb.img.classList.remove('is-anim', 'lb-slide-next', 'lb-slide-prev');
+    showLightboxIndex(startIdx, true);
+    if (reducedMotion) {
+      applyLightboxTransform(false);
+      lb.el.classList.add('is-open');
+    } else {
+      lb.img.style.transform = 'translate3d(0, 14px, 0) scale(0.9)';
+      lb.el.classList.add('is-open');
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () {
+          if (!lb.el || !lb.el.classList.contains('is-open')) return;
+          applyLightboxTransform(true);
+        });
+      });
+    }
     syncBodyLock();
   }
 
@@ -895,15 +909,35 @@
     lb.loadSeq++;
     lb.ptrs.clear();
     lb.dragAxis = '';
+    lb.scale = 1;
+    lb.tx = 0;
+    lb.ty = 0;
+    lb.zoomed = false;
     lb.el.classList.remove('is-swiping');
     lb.el.style.background = '';
-    setLightboxZoom(false);
+    lb.img.classList.remove('lb-slide-next', 'lb-slide-prev', 'is-zoomed', 'is-dragging');
+    if (!reducedMotion) {
+      lb.img.classList.add('is-anim');
+      lb.img.style.transform = 'translate3d(0, 10px, 0) scale(0.92)';
+    }
     lb.el.classList.remove('is-open');
     syncBodyLock();
   }
 
   function stepLightbox(delta) {
-    if (lb.items.length > 1) showLightboxIndex(lb.idx + delta);
+    if (lb.items.length <= 1) return;
+    lb.img.classList.remove('lb-slide-next', 'lb-slide-prev');
+    showLightboxIndex(lb.idx + delta, false);
+    if (!reducedMotion) {
+      var cls = delta > 0 ? 'lb-slide-next' : 'lb-slide-prev';
+      requestAnimationFrame(function () {
+        if (!lb.img) return;
+        lb.img.classList.add(cls);
+        lb.img.addEventListener('animationend', function () {
+          lb.img.classList.remove('lb-slide-next', 'lb-slide-prev');
+        }, { once: true });
+      });
+    }
   }
 
   function bindLightboxGroup(selector) {
@@ -1316,6 +1350,37 @@
     el.addEventListener('click', function (e) {
       if (e.target === el) closeTocSheet();
     });
+    // Native-like touch swipe-down-to-dismiss on mobile TOC sheet header
+    var panel = el.querySelector('.toc-sheet-panel');
+    var head = el.querySelector('.toc-sheet-head');
+    if (panel && head) {
+      var dragStartY = 0;
+      var dragDy = 0;
+      var dragging = false;
+      head.addEventListener('pointerdown', function (e) {
+        if (e.target.closest('button')) return;
+        dragging = true;
+        dragStartY = e.clientY;
+        dragDy = 0;
+        panel.style.transition = 'none';
+        try { head.setPointerCapture(e.pointerId); } catch (_) {}
+      });
+      head.addEventListener('pointermove', function (e) {
+        if (!dragging) return;
+        dragDy = Math.max(0, e.clientY - dragStartY);
+        panel.style.transform = 'translate3d(0, ' + dragDy.toFixed(1) + 'px, 0)';
+      });
+      var endSheetDrag = function () {
+        if (!dragging) return;
+        dragging = false;
+        panel.style.transition = '';
+        panel.style.transform = '';
+        if (dragDy > 68) closeTocSheet();
+        dragDy = 0;
+      };
+      head.addEventListener('pointerup', endSheetDrag);
+      head.addEventListener('pointercancel', endSheetDrag);
+    }
   }
 
   function openTocSheet() {
@@ -1365,8 +1430,20 @@
     var shareBtn = document.getElementById('share-post-btn');
     if (shareBtn && !shareBtn.dataset.bound) {
       shareBtn.dataset.bound = '1';
+      var shareResetTimer = null;
       shareBtn.addEventListener('click', function () {
         copyText(window.location.href, function () {
+          shareBtn.textContent = '✓ 已复制 ✦';
+          shareBtn.classList.remove('is-copied');
+          void shareBtn.offsetWidth;
+          shareBtn.classList.add('is-copied');
+          clearTimeout(shareResetTimer);
+          shareResetTimer = setTimeout(function () {
+            if (shareBtn.isConnected) {
+              shareBtn.textContent = '🔗 复制链接';
+              shareBtn.classList.remove('is-copied');
+            }
+          }, 1600);
           showToast('文章链接已复制，快分享给同好吧 ✦');
         });
       });
@@ -1881,6 +1958,42 @@
   var catFilterSeq = 0;
   var homeAllSnapshot = null;
 
+  function syncCatSlider(bar, instant) {
+    if (!bar || !bar.isConnected) return;
+    var act = bar.querySelector('.cat-pill.is-active');
+    var slider = bar.querySelector(':scope > .cat-slider');
+    if (!act || !act.offsetWidth) {
+      bar.classList.remove('has-slider');
+      if (slider) slider.style.opacity = '0';
+      return;
+    }
+    var firstInit = !slider;
+    if (!slider) {
+      slider = document.createElement('span');
+      slider.className = 'cat-slider';
+      slider.setAttribute('aria-hidden', 'true');
+      bar.insertBefore(slider, bar.firstChild);
+    }
+    bar.classList.add('has-slider');
+    var noAnim = firstInit || !!instant || reducedMotion;
+    if (noAnim) slider.style.transition = 'none';
+    slider.style.width = act.offsetWidth + 'px';
+    slider.style.height = act.offsetHeight + 'px';
+    slider.style.transform = 'translate3d(' + act.offsetLeft + 'px, ' + act.offsetTop + 'px, 0)';
+    slider.style.opacity = '1';
+    if (noAnim) {
+      requestAnimationFrame(function () {
+        if (slider && slider.isConnected) slider.style.transition = '';
+      });
+    }
+  }
+
+  function syncAllCatSliders(instant) {
+    document.querySelectorAll('.cat-bar').forEach(function (bar) {
+      syncCatSlider(bar, instant);
+    });
+  }
+
   function updateCatBarState() {
     var cur = decodeURIComponent(window.location.pathname).replace(/\/+$/, '') || '/';
     var activePill = null;
@@ -1902,6 +2015,7 @@
         bar.dataset.fadeBound = '1';
         bar.addEventListener('scroll', syncCatBarFade, { passive: true });
       }
+      syncCatSlider(bar, true);
     });
     syncCatBarFade();
   }
@@ -1925,6 +2039,7 @@
     bar.querySelectorAll('a.cat-pill').forEach(function (a) {
       a.classList.toggle('is-active', a === pill);
     });
+    syncCatSlider(bar, false);
     if (pill.scrollIntoView) {
       try { pill.scrollIntoView({ inline: 'nearest', block: 'nearest' }); } catch (_) {}
     }
@@ -2067,21 +2182,33 @@
           if (!bar) return;
           if (!tagList.length) {
             bar.innerHTML = '<span class="cat-pill is-active">✦ 全部精选 <span class="cat-pill-cnt">' + all.length + '</span></span>';
+            syncCatSlider(bar, true);
             return;
           }
-          var html = '<button type="button" class="cat-pill' + (!activeTag ? ' is-active' : '') + '" data-gal-tag="">✦ 全部 <span class="cat-pill-cnt">' + all.length + '</span></button>';
-          tagList.forEach(function (t) {
-            html += '<button type="button" class="cat-pill' + (activeTag === t ? ' is-active' : '') + '" data-gal-tag="' + esc(t) + '">#' + esc(t) + ' <span class="cat-pill-cnt">' + tagCounts[t] + '</span></button>';
-          });
-          bar.innerHTML = html;
-          bar.querySelectorAll('[data-gal-tag]').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-              activeTag = btn.getAttribute('data-gal-tag') || '';
-              renderBar();
-              renderCards();
+          if (!bar.dataset.galBarBuilt) {
+            bar.dataset.galBarBuilt = '1';
+            var html = '<button type="button" class="cat-pill' + (!activeTag ? ' is-active' : '') + '" data-gal-tag="">✦ 全部 <span class="cat-pill-cnt">' + all.length + '</span></button>';
+            tagList.forEach(function (t) {
+              html += '<button type="button" class="cat-pill' + (activeTag === t ? ' is-active' : '') + '" data-gal-tag="' + esc(t) + '">#' + esc(t) + ' <span class="cat-pill-cnt">' + tagCounts[t] + '</span></button>';
             });
+            bar.innerHTML = html;
+            bar.querySelectorAll('[data-gal-tag]').forEach(function (btn) {
+              btn.addEventListener('click', function () {
+                var nextTag = btn.getAttribute('data-gal-tag') || '';
+                if (nextTag === activeTag) return;
+                activeTag = nextTag;
+                renderBar();
+                renderCards();
+              });
+            });
+            syncCatBarFade();
+            syncCatSlider(bar, true);
+            return;
+          }
+          bar.querySelectorAll('[data-gal-tag]').forEach(function (btn) {
+            btn.classList.toggle('is-active', (btn.getAttribute('data-gal-tag') || '') === activeTag);
           });
-          syncCatBarFade();
+          syncCatSlider(bar, false);
         }
 
         function renderCards() {
@@ -2616,20 +2743,31 @@
         function renderBar() {
           if (!bar) return;
           if (!moods.length) { bar.innerHTML = ''; return; }
-          var html = '<button type="button" class="cat-pill' + (!activeMood ? ' is-active' : '') + '" data-mom-mood="">✦ 全部 <span class="cat-pill-cnt">' + all.length + '</span></button>';
-          moods.forEach(function (md) {
-            html += '<button type="button" class="cat-pill' + (activeMood === md ? ' is-active' : '') + '" data-mom-mood="' + esc(md) + '">' + esc(md) + ' <span class="cat-pill-cnt">' + moodCounts[md] + '</span></button>';
-          });
-          bar.innerHTML = html;
-          bar.querySelectorAll('[data-mom-mood]').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-              activeMood = btn.getAttribute('data-mom-mood') || '';
-              limit = 15;
-              renderBar();
-              renderFeed();
+          if (!bar.dataset.momBarBuilt) {
+            bar.dataset.momBarBuilt = '1';
+            var html = '<button type="button" class="cat-pill' + (!activeMood ? ' is-active' : '') + '" data-mom-mood="">✦ 全部 <span class="cat-pill-cnt">' + all.length + '</span></button>';
+            moods.forEach(function (md) {
+              html += '<button type="button" class="cat-pill' + (activeMood === md ? ' is-active' : '') + '" data-mom-mood="' + esc(md) + '">' + esc(md) + ' <span class="cat-pill-cnt">' + moodCounts[md] + '</span></button>';
             });
+            bar.innerHTML = html;
+            bar.querySelectorAll('[data-mom-mood]').forEach(function (btn) {
+              btn.addEventListener('click', function () {
+                var nextMood = btn.getAttribute('data-mom-mood') || '';
+                if (nextMood === activeMood) return;
+                activeMood = nextMood;
+                limit = 15;
+                renderBar();
+                renderFeed();
+              });
+            });
+            syncCatBarFade();
+            syncCatSlider(bar, true);
+            return;
+          }
+          bar.querySelectorAll('[data-mom-mood]').forEach(function (btn) {
+            btn.classList.toggle('is-active', (btn.getAttribute('data-mom-mood') || '') === activeMood);
           });
-          syncCatBarFade();
+          syncCatSlider(bar, false);
         }
 
         function renderFeed() {
@@ -2923,6 +3061,11 @@
           if (!res.ok) {
             if (errEl) errEl.textContent = (res.data && res.data.error) || '访问密码不正确，再想想吧';
             if (btn) { btn.disabled = false; btn.textContent = '解锁阅读 ✦'; }
+            if (!reducedMotion) {
+              card.classList.remove('is-shake');
+              void card.offsetWidth;
+              card.classList.add('is-shake');
+            }
             inp.select();
             inp.focus();
             return;
@@ -3353,6 +3496,7 @@
     document.fonts.ready.then(function () {
       lastSliderEl = null;
       updateNavState();
+      syncAllCatSliders(true);
     });
   }
 })();
