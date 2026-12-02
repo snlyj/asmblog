@@ -914,6 +914,12 @@ input:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 18px;
+  transition: opacity 0.16s var(--ease-silk), transform 0.16s var(--ease-silk);
+}
+.post-list.is-filtering {
+  opacity: 0;
+  transform: translate3d(0, 8px, 0);
+  pointer-events: none;
 }
 
 .post-list.post-grid {
@@ -2221,6 +2227,7 @@ input:focus-visible {
 
 /* Pagination & Buttons */
 .pager { display: flex; align-items: center; justify-content: space-between; margin-top: 28px; gap: 12px; }
+.pager.hidden { display: none; }
 .pager-slot { flex: 1; }
 .pager-right { text-align: right; }
 .pager-info { color: var(--muted); font-size: 0.88rem; font-weight: 600; white-space: nowrap; }
