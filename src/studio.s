@@ -368,12 +368,8 @@ st_f_cats:      .asciz "content/categories.txt"
 st_f_cats_tmp:  .asciz "content/.categories.txt.tmp"
 st_f_gal:       .asciz "content/gallery.json"
 st_f_gal_tmp:   .asciz "content/.gallery.json.tmp"
-st_f_abt:       .asciz "content/about.json"
-st_f_abt_tmp:   .asciz "content/.about.json.tmp"
 st_f_bgm:       .asciz "content/bgm.json"
 st_f_bgm_tmp:   .asciz "content/.bgm.json.tmp"
-st_f_mom:       .asciz "content/moments.json"
-st_f_mom_tmp:   .asciz "content/.moments.json.tmp"
 st_p_posts_pre: .ascii "content/posts/"
 .equ st_p_posts_pre_len, . - st_p_posts_pre
 st_p_posts_dot: .ascii "content/posts/."
@@ -2783,7 +2779,7 @@ handle_studio_settings_save:
     ret
 
 # =========================================================================
-# 14. POST /api/studio/{gallery,about,bgm} (atomic JSON config/collection save)
+# 14. POST /api/studio/{gallery,bgm} (atomic JSON config/collection save)
 # =========================================================================
 # studio_save_json_file(rdi=conn, rsi=&req, rdx=final_path, rcx=tmp_path, r8d=expect_ch)
 studio_save_json_file:
@@ -2862,13 +2858,6 @@ handle_studio_gallery_save:
     mov r8d, '['
     jmp studio_save_json_file
 
-.globl handle_studio_about_save
-handle_studio_about_save:
-    lea rdx, [rip + st_f_abt]
-    lea rcx, [rip + st_f_abt_tmp]
-    mov r8d, '{'
-    jmp studio_save_json_file
-
 .globl handle_studio_bgm_save
 handle_studio_bgm_save:
     lea rdx, [rip + st_f_bgm]
@@ -2876,40 +2865,23 @@ handle_studio_bgm_save:
     mov r8d, '['
     jmp studio_save_json_file
 
-.globl handle_studio_moments_save
-handle_studio_moments_save:
-    lea rdx, [rip + st_f_mom]
-    lea rcx, [rip + st_f_mom_tmp]
-    mov r8d, '['
-    jmp studio_save_json_file
-
 # =========================================================================
 # 15. GET /api/studio/media & POST /api/studio/media/delete
-#     Scans content/uploads/, cross-references posts + config + gallery/about/bgm/moments!
+#     Scans content/uploads/, cross-references posts + config + gallery/bgm!
 # =========================================================================
 
-# load_media_refs() -> concatenates gallery/about/bgm/moments JSON + avatar/banner into st_ref_buf; returns rax=len
+# load_media_refs() -> concatenates gallery/bgm JSON + avatar/banner into st_ref_buf; returns rax=len
 load_media_refs:
     push rbx
     sub rsp, 32           # [rsp+0..23]=sbuf (1 push + ret = 16, +32 = 48 aligned)
     mov rdi, rsp; lea rsi, [rip + st_ref_buf]; mov edx, 524287; call sb_init
 
     lea rdi, [rip + st_f_gal]; lea rsi, [rip + st_file_buf]; mov edx, 262143; call read_file_buf
-    test rax, rax; jle .Llmr_abt
-    mov rdi, rsp; lea rsi, [rip + st_file_buf]; mov rdx, rax; call sb_mem
-    mov rdi, rsp; mov esi, 10; call sb_byte
-.Llmr_abt:
-    lea rdi, [rip + st_f_abt]; lea rsi, [rip + st_file_buf]; mov edx, 262143; call read_file_buf
     test rax, rax; jle .Llmr_bgm
     mov rdi, rsp; lea rsi, [rip + st_file_buf]; mov rdx, rax; call sb_mem
     mov rdi, rsp; mov esi, 10; call sb_byte
 .Llmr_bgm:
     lea rdi, [rip + st_f_bgm]; lea rsi, [rip + st_file_buf]; mov edx, 262143; call read_file_buf
-    test rax, rax; jle .Llmr_mom
-    mov rdi, rsp; lea rsi, [rip + st_file_buf]; mov rdx, rax; call sb_mem
-    mov rdi, rsp; mov esi, 10; call sb_byte
-.Llmr_mom:
-    lea rdi, [rip + st_f_mom]; lea rsi, [rip + st_file_buf]; mov edx, 262143; call read_file_buf
     test rax, rax; jle .Llmr_cfg
     mov rdi, rsp; lea rsi, [rip + st_file_buf]; mov rdx, rax; call sb_mem
     mov rdi, rsp; mov esi, 10; call sb_byte

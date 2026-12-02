@@ -19,9 +19,7 @@ bk_tmp_file:    .asciz "content/.backup.tar.tmp"
 bk_def_cfg:     .asciz "config.ini"
 bk_f_cats:      .asciz "content/categories.txt"
 bk_f_gal:       .asciz "content/gallery.json"
-bk_f_abt:       .asciz "content/about.json"
 bk_f_bgm:       .asciz "content/bgm.json"
-bk_f_mom:       .asciz "content/moments.json"
 bk_f_stats:     .asciz "content/stats.txt"
 bk_d_posts:     .asciz "content/posts"
 bk_d_uploads:   .asciz "content/uploads"
@@ -37,12 +35,8 @@ bk_arc_cats:    .ascii "asmblog-backup/content/categories.txt"
 .equ bk_arc_cats_len, . - bk_arc_cats
 bk_arc_gal:     .ascii "asmblog-backup/content/gallery.json"
 .equ bk_arc_gal_len, . - bk_arc_gal
-bk_arc_abt:     .ascii "asmblog-backup/content/about.json"
-.equ bk_arc_abt_len, . - bk_arc_abt
 bk_arc_bgm:     .ascii "asmblog-backup/content/bgm.json"
 .equ bk_arc_bgm_len, . - bk_arc_bgm
-bk_arc_mom:     .ascii "asmblog-backup/content/moments.json"
-.equ bk_arc_mom_len, . - bk_arc_mom
 bk_arc_stats:   .ascii "asmblog-backup/content/stats.txt"
 .equ bk_arc_stats_len, . - bk_arc_stats
 bk_arc_posts:   .ascii "asmblog-backup/content/posts/"
@@ -451,11 +445,7 @@ handle_studio_backup:
     test rax, rax; js .Lhsb_close_err
     mov rdi, r14; lea rsi, [rip + bk_f_gal];   lea rdx, [rip + bk_arc_gal];   mov ecx, bk_arc_gal_len;   mov r8, rsp; call tar_add_file
     test rax, rax; js .Lhsb_close_err
-    mov rdi, r14; lea rsi, [rip + bk_f_abt];   lea rdx, [rip + bk_arc_abt];   mov ecx, bk_arc_abt_len;   mov r8, rsp; call tar_add_file
-    test rax, rax; js .Lhsb_close_err
     mov rdi, r14; lea rsi, [rip + bk_f_bgm];   lea rdx, [rip + bk_arc_bgm];   mov ecx, bk_arc_bgm_len;   mov r8, rsp; call tar_add_file
-    test rax, rax; js .Lhsb_close_err
-    mov rdi, r14; lea rsi, [rip + bk_f_mom];   lea rdx, [rip + bk_arc_mom];   mov ecx, bk_arc_mom_len;   mov r8, rsp; call tar_add_file
     test rax, rax; js .Lhsb_close_err
     mov rdi, r14; lea rsi, [rip + bk_f_stats]; lea rdx, [rip + bk_arc_stats]; mov ecx, bk_arc_stats_len; mov r8, rsp; call tar_add_file
     test rax, rax; js .Lhsb_close_err

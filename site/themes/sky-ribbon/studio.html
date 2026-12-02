@@ -643,7 +643,7 @@
     }
     .cat-card-name { font-weight: 800; color: var(--fg); }
 
-    /* Curated Gallery, Media Library, About/Friends & BGM Admin Grids */
+    /* Curated Gallery, Media Library & BGM Admin Grids */
     .gal-admin-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
@@ -759,119 +759,10 @@
     .dyn-row .inp { padding: 8px 11px; font-size: 0.86rem; }
     .dyn-row-ops { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
     .bgm-audio-mini { width: 100%; height: 34px; margin-top: 4px; }
-    .sub-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin: 20px 0 6px;
-      padding-top: 16px;
-      border-top: 1.5px dashed var(--border);
-    }
-    .sub-head h3 { margin: 0; font-size: 1rem; color: var(--fg); }
     .badge-ok { background: var(--ok-soft); color: var(--ok); }
     .badge-muted { background: var(--surface); color: var(--muted); border: 1px solid var(--border); }
 
-    /* Moments Composer & Backup Card */
-    .mom-compose {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      padding: 14px;
-      border-radius: 18px;
-      border: 1.5px dashed var(--border-strong);
-      background: var(--surface-soft);
-      margin-bottom: 16px;
-      transition: border-color 0.2s ease, background-color 0.2s ease;
-    }
-    .mom-compose.is-drag { border-color: var(--pink); background: var(--pink-soft); }
-    .mom-mood-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .mood-chip {
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--muted);
-      border-radius: 999px;
-      padding: 4px 10px;
-      font-size: 0.78rem;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .mood-chip.is-active, .mood-chip:hover {
-      border-color: var(--sky);
-      background: var(--sky-soft);
-      color: var(--sky-fg);
-    }
-    .mom-thumbs {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .mom-thumb-item {
-      position: relative;
-      width: 74px;
-      height: 74px;
-      border-radius: 12px;
-      overflow: hidden;
-      border: 1.5px solid var(--border);
-      background: var(--surface);
-    }
-    .mom-thumb-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .mom-thumb-rm {
-      position: absolute;
-      top: 3px;
-      right: 3px;
-      width: 20px;
-      height: 20px;
-      border-radius: 50%;
-      border: none;
-      background: rgba(15, 23, 42, 0.76);
-      color: #ffffff;
-      font-size: 11px;
-      line-height: 1;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .mom-compose-foot {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-    .mom-row {
-      padding: 13px 15px;
-      border-radius: 16px;
-      border: 1.5px solid var(--border);
-      background: var(--surface-soft);
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .mom-row-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .mom-row-text {
-      margin: 0;
-      font-size: 0.92rem;
-      line-height: 1.6;
-      color: var(--fg);
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-    .mom-row-imgs { display: flex; gap: 6px; flex-wrap: wrap; }
-    .mom-row-imgs img {
-      width: 58px;
-      height: 58px;
-      border-radius: 10px;
-      object-fit: cover;
-      border: 1px solid var(--border);
-    }
+    /* Backup Card */
     .backup-card {
       margin-top: 20px;
       padding: 16px;
@@ -1013,7 +904,7 @@
       .tabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; width: 100%; padding-bottom: 2px; }
       .tabs::-webkit-scrollbar { display: none; }
       .tab-btn { flex-shrink: 0; white-space: nowrap; }
-      .studio-overview { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+      .studio-overview { grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); gap: 8px; }
       .ov-card { padding: 10px 10px; }
       .ov-val { font-size: 1.05rem; }
     }
@@ -1021,7 +912,7 @@
     /* Studio Site Overview Strip */
     .studio-overview {
       display: grid;
-      grid-template-columns: repeat(6, minmax(0, 1fr));
+      grid-template-columns: repeat(5, minmax(0, 1fr));
       gap: 10px;
       margin-bottom: 14px;
     }
@@ -1116,16 +1007,13 @@
     <nav class="tabs" role="tablist">
       <button class="tab-btn is-active" data-tab="write" type="button">✍️ 写文章</button>
       <button class="tab-btn" data-tab="posts" type="button">📚 文章 (<span id="cnt-posts">0</span>)</button>
-      <button class="tab-btn" data-tab="moments" type="button">💬 碎碎念 (<span id="cnt-moments">0</span>)</button>
       <button class="tab-btn" data-tab="gallery" type="button">🖼️ 画廊 (<span id="cnt-gallery">0</span>)</button>
       <button class="tab-btn" data-tab="media" type="button">🗂️ 媒体库 (<span id="cnt-media">0</span>)</button>
-      <button class="tab-btn" data-tab="about" type="button">🎀 关于</button>
       <button class="tab-btn" data-tab="bgm" type="button">🎵 歌单 (<span id="cnt-bgm">0</span>)</button>
       <button class="tab-btn" data-tab="cats" type="button">🏷️ 分类 (<span id="cnt-cats">0</span>)</button>
       <button class="tab-btn" data-tab="settings" type="button">⚙️ 设置</button>
     </nav>
     <div class="top-actions">
-      <button id="quick-mom-btn" class="btn btn-pink btn-sm" type="button" title="直达碎碎念随手记">⚡ 发动态</button>
       <button id="studio-theme-btn" class="btn btn-sm" type="button" title="切换晴空 / 星河夜间模式">☾ 夜间</button>
       <a class="btn btn-soft btn-sm" href="/" target="_blank">访问小站 ↗</a>
       <button id="logout-btn" class="btn btn-sm" type="button">锁定退出</button>
@@ -1138,11 +1026,6 @@
       <span class="ov-label">📚 文章总数</span>
       <span id="ov-posts" class="ov-val">0</span>
       <span id="ov-posts-sub" class="ov-sub">已发布 0 · 草稿 0</span>
-    </button>
-    <button type="button" class="ov-card" data-ov-tab="moments">
-      <span class="ov-label">💬 碎碎念</span>
-      <span id="ov-moments" class="ov-val">0</span>
-      <span class="ov-sub">点击随手发动态</span>
     </button>
     <button type="button" class="ov-card" data-ov-tab="gallery">
       <span class="ov-label">🖼️ 精选画廊</span>
@@ -1331,47 +1214,6 @@
     <div id="posts-list" class="item-list"></div>
   </section>
 
-  <!-- TAB 2b: Moments / 碎碎念 Quick Composer & Timeline Manager -->
-  <section id="tab-moments" class="panel hidden">
-    <div class="panel-head">
-      <h2 class="panel-title">💬 碎碎念动态 <span class="badge badge-lilac">随手记录日常 · 最多配 9 图</span></h2>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <a class="btn btn-sm" href="/moments/" target="_blank">查看动态页 ↗</a>
-      </div>
-    </div>
-
-    <div id="mom-compose-box" class="mom-compose">
-      <textarea id="mom-text" class="txt" rows="3" placeholder="此刻在想什么？刚看完哪部番、拍到了好看的天空，都可以随手记下来～（支持拖入或 Ctrl+V 粘贴图片，Ctrl+Enter 快速发送）"></textarea>
-      <div class="mom-mood-bar">
-        <span class="field-hint">心情标签：</span>
-        <button type="button" class="mood-chip" data-mood-pick="✨ 日常">✨ 日常</button>
-        <button type="button" class="mood-chip" data-mood-pick="🎬 追番">🎬 追番</button>
-        <button type="button" class="mood-chip" data-mood-pick="📷 随手拍">📷 随手拍</button>
-        <button type="button" class="mood-chip" data-mood-pick="🎵 听歌">🎵 听歌</button>
-        <button type="button" class="mood-chip" data-mood-pick="💭 碎碎念">💭 碎碎念</button>
-        <input id="mom-mood" class="inp" type="text" maxlength="24" placeholder="自定义心情（选填）" style="max-width:168px;padding:5px 10px;font-size:0.82rem">
-      </div>
-      <div id="mom-imgs-preview" class="mom-thumbs hidden"></div>
-      <div class="mom-compose-foot">
-        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-          <button id="mom-img-btn" class="btn btn-pink btn-sm" type="button">🖼️ 配图 (0/9)</button>
-          <label class="chk-wrap" style="font-size:0.84rem">
-            <input id="mom-pinned" type="checkbox">
-            <span>📌 置顶这条动态</span>
-          </label>
-          <span id="mom-status" class="field-hint"></span>
-        </div>
-        <div style="display:flex;align-items:center;gap:8px">
-          <button id="mom-cancel-edit-btn" class="btn btn-sm hidden" type="button">取消编辑</button>
-          <button id="mom-submit-btn" class="btn btn-primary btn-sm" type="button">✦ 发布碎碎念</button>
-        </div>
-      </div>
-      <input id="mom-img-files" type="file" accept="image/*" multiple class="hidden">
-    </div>
-
-    <div id="mom-admin-list" class="dyn-list"></div>
-  </section>
-
   <!-- TAB 3: Curated Illustration Gallery (100% Author-Selected!) -->
   <section id="tab-gallery" class="panel hidden">
     <div class="panel-head">
@@ -1416,39 +1258,7 @@
     <div id="media-grid" class="media-grid"></div>
   </section>
 
-  <!-- TAB 5: About Me & Friends Wall -->
-  <section id="tab-about" class="panel hidden">
-    <div class="panel-head">
-      <h2 class="panel-title">🎀 关于我与友链卡片</h2>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <a class="btn btn-sm" href="/about/" target="_blank">预览关于页 ↗</a>
-        <button id="save-about-btn" class="btn btn-primary btn-sm" type="button">✦ 保存关于与友链</button>
-      </div>
-    </div>
-    <div class="meta-grid">
-      <div class="field field-full">
-        <label for="ab-bio">个人简介（换行自动分段）</label>
-        <textarea id="ab-bio" class="txt" rows="4" placeholder="写点关于自己的介绍、喜欢的番剧/角色、或者建站初心吧～"></textarea>
-      </div>
-      <div class="field field-full">
-        <label for="ab-tags">兴趣属性标签（多个用英文逗号分隔）</label>
-        <input id="ab-tags" class="inp" type="text" placeholder="例如：二次元, 插画收藏, 摄影, 折腾技术">
-      </div>
-    </div>
-    <div class="sub-head">
-      <h3>✦ 社交链接</h3>
-      <button id="ab-add-social" class="btn btn-soft btn-sm" type="button">+ 添加社交链接</button>
-    </div>
-    <div id="ab-socials-list" class="dyn-list"></div>
-
-    <div class="sub-head">
-      <h3>✦ 友链星海（Friends）</h3>
-      <button id="ab-add-friend" class="btn btn-pink btn-sm" type="button">+ 添加小伙伴友链</button>
-    </div>
-    <div id="ab-friends-list" class="dyn-list"></div>
-  </section>
-
-  <!-- TAB 6: BGM Playlist (PJAX Continuous Mini Player) -->
+  <!-- TAB 5: BGM Playlist (PJAX Continuous Mini Player) -->
   <section id="tab-bgm" class="panel hidden">
     <div class="panel-head">
       <h2 class="panel-title">🎵 星梦唱片机歌单 <span class="badge badge-lilac">换页不断流 · 默认不自动打扰</span></h2>
@@ -1505,7 +1315,7 @@
         <input id="s-footer" class="inp" type="text" placeholder="例如：Made with ♡ · Pure x86-64 Assembly">
       </div>
       <div class="field">
-        <label for="s-site-url">站点公开网址 (用于 RSS / Sitemap)</label>
+        <label for="s-site-url">站点公开网址 (用于 Sitemap / Open Graph)</label>
         <input id="s-site-url" class="inp" type="text" placeholder="https://your-domain.example">
       </div>
       <div class="field">
@@ -1593,7 +1403,7 @@
     <div class="backup-card">
       <div>
         <h3>🛡️ 整站数据一键备份</h3>
-        <p>将全部文章（含草稿）、碎碎念、精选画廊、关于友链、歌单、阅读点赞统计、上传的图片音视频与站点配置打包为单个 .tar 文件下载留底。</p>
+        <p>将全部文章（含草稿）、精选画廊、歌单、阅读点赞统计、上传的图片音视频与站点配置打包为单个 .tar 文件下载留底。</p>
       </div>
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
         <span id="backup-status" class="field-hint"></span>
@@ -1712,7 +1522,6 @@
   var postsStatsBadge = document.getElementById('posts-stats-badge');
   var catsGrid = document.getElementById('cats-grid');
   var cntPosts = document.getElementById('cnt-posts');
-  var cntMoments = document.getElementById('cnt-moments');
   var cntGallery = document.getElementById('cnt-gallery');
   var cntMedia = document.getElementById('cnt-media');
   var cntBgm = document.getElementById('cnt-bgm');
@@ -1720,13 +1529,11 @@
   var toastEl = document.getElementById('toast');
   var studioThemeBtn = document.getElementById('studio-theme-btn');
   var gateThemeBtn = document.getElementById('gate-theme-btn');
-  var quickMomBtn = document.getElementById('quick-mom-btn');
   var fPostPass = document.getElementById('f-post-pass');
   var fLockState = document.getElementById('f-lock-state');
   var fClearPassBtn = document.getElementById('f-clear-pass-btn');
   var ovPosts = document.getElementById('ov-posts');
   var ovPostsSub = document.getElementById('ov-posts-sub');
-  var ovMoments = document.getElementById('ov-moments');
   var ovGallery = document.getElementById('ov-gallery');
   var ovViews = document.getElementById('ov-views');
   var ovLikes = document.getElementById('ov-likes');
@@ -1737,17 +1544,12 @@
   var state = {
     posts: [],
     cats: [],
-    moments: [],
-    momImgs: [],
-    momUploading: 0,
-    editingMomentId: '',
     statsMap: {},
     statsTotal: { views: 0, likes: 0 },
     postSort: 'default',
     gallery: [],
     media: [],
     mediaFilter: 'all',
-    about: { bio: '', tags: [], socials: [], friends: [] },
     bgm: [],
     editingSlug: '',
     editingLocked: false,
@@ -1813,7 +1615,6 @@
     var pub = totalPosts - drafts;
     if (ovPosts) ovPosts.textContent = String(totalPosts);
     if (ovPostsSub) ovPostsSub.textContent = '已发 ' + pub + ' · 草稿 ' + drafts + (lockedCnt ? (' · 🔒' + lockedCnt) : '');
-    if (ovMoments) ovMoments.textContent = String(state.moments.length);
     if (ovGallery) ovGallery.textContent = String(state.gallery.length);
     if (ovViews) ovViews.textContent = String(state.statsTotal.views || 0);
     if (ovLikes) ovLikes.textContent = String(state.statsTotal.likes || 0);
@@ -1828,13 +1629,6 @@
       if (tab) switchTab(tab);
     });
   });
-  if (quickMomBtn) {
-    quickMomBtn.addEventListener('click', function () {
-      switchTab('moments');
-      var mt = document.getElementById('mom-text');
-      if (mt) { mt.focus(); mt.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
-    });
-  }
 
   /* Studio Day/Night Theme Toggle (shared with public site via asmblog-theme) */
   function syncStudioThemeUI() {
@@ -2084,7 +1878,7 @@
   }
 
   /* Tabs (remembers last active tab across page refreshes) */
-  var ALL_TABS = ['write', 'posts', 'moments', 'gallery', 'media', 'about', 'bgm', 'cats', 'settings'];
+  var ALL_TABS = ['write', 'posts', 'gallery', 'media', 'bgm', 'cats', 'settings'];
   var TAB_STORE_KEY = 'asmblog-studio-tab';
   function switchTab(name) {
     if (ALL_TABS.indexOf(name) === -1) name = 'write';
@@ -2492,7 +2286,6 @@
       if (state.activeTab === 'write' && !saveBtn.disabled) saveBtn.click();
       else if (state.activeTab === 'settings' && !saveSettingsBtn.disabled) saveSettingsBtn.click();
       else if (state.activeTab === 'gallery') document.getElementById('save-gallery-btn').click();
-      else if (state.activeTab === 'about') document.getElementById('save-about-btn').click();
       else if (state.activeTab === 'bgm') document.getElementById('save-bgm-btn').click();
     }
   });
@@ -3703,9 +3496,6 @@
     if (sBannerUrl && sBannerUrl.value) candidates.push(sBannerUrl.value.trim());
     (state.posts || []).forEach(function (p) { if (p && p.cover) candidates.push(p.cover); });
     (state.gallery || []).forEach(function (g) { if (g && g.url) candidates.push(g.url); });
-    (state.moments || []).forEach(function (m) {
-      if (m && Array.isArray(m.images)) m.images.forEach(function (im) { if (im) candidates.push(im); });
-    });
     for (var i = 0; i < candidates.length; i++) {
       var u = candidates[i];
       if (u && u.split('?')[0] === baseUrl && extractOrigUrl(u)) return u;
@@ -4037,185 +3827,6 @@
   }
 
   /* =========================================================
-     About Me & Friends Wall Admin
-     ========================================================= */
-  var abBio = document.getElementById('ab-bio');
-  var abTags = document.getElementById('ab-tags');
-  var abSocialsList = document.getElementById('ab-socials-list');
-  var abFriendsList = document.getElementById('ab-friends-list');
-  var saveAboutBtn = document.getElementById('save-about-btn');
-  var SAVE_ABOUT_LABEL = '✦ 保存关于与友链';
-
-  function renderAboutLists() {
-    var socs = Array.isArray(state.about.socials) ? state.about.socials : [];
-    abSocialsList.innerHTML = socs.length ? socs.map(function (s, idx) {
-      return (
-        '<div class="dyn-row" data-sidx="' + idx + '">' +
-          '<input class="inp" type="text" data-sfield="label" value="' + esc(s.label || '') + '" placeholder="平台名（如 GitHub / B站 / Pixiv）">' +
-          '<input class="inp" type="text" data-sfield="url" value="' + esc(s.url || '') + '" placeholder="https://...">' +
-          '<div class="dyn-row-ops"><button class="btn btn-danger btn-sm" type="button" data-sdel="1">删除</button></div>' +
-        '</div>'
-      );
-    }).join('') : '<p class="field-hint">暂未添加社交链接，点右上角「+ 添加社交链接」添加～</p>';
-
-    var frs = Array.isArray(state.about.friends) ? state.about.friends : [];
-    abFriendsList.innerHTML = frs.length ? frs.map(function (f, idx) {
-      return (
-        '<div class="dyn-row" data-fidx="' + idx + '">' +
-          '<input class="inp" type="text" data-ffield="name" value="' + esc(f.name || '') + '" placeholder="小伙伴昵称 / 站名">' +
-          '<input class="inp" type="text" data-ffield="url" value="' + esc(f.url || '') + '" placeholder="网站地址 https://...">' +
-          '<input class="inp" type="text" data-ffield="avatar" value="' + esc(f.avatar || '') + '" placeholder="头像地址（选填）">' +
-          '<input class="inp" type="text" data-ffield="desc" value="' + esc(f.desc || '') + '" placeholder="一句话简介">' +
-          '<div class="dyn-row-ops">' +
-            '<button class="btn btn-sm" type="button" data-fact="up">↑</button>' +
-            '<button class="btn btn-sm" type="button" data-fact="down">↓</button>' +
-            '<button class="btn btn-danger btn-sm" type="button" data-fact="del">删除</button>' +
-          '</div>' +
-        '</div>'
-      );
-    }).join('') : '<p class="field-hint">还没有添加友链，点右上角「+ 添加小伙伴友链」点亮友链星海吧～</p>';
-  }
-
-  function renderAboutAdmin() {
-    if (!abBio) return;
-    abBio.value = state.about.bio || '';
-    abTags.value = Array.isArray(state.about.tags) ? state.about.tags.join(', ') : '';
-    renderAboutLists();
-  }
-
-  if (abBio) {
-    abBio.addEventListener('input', function () {
-      state.about.bio = abBio.value || '';
-      setBtnDirty(saveAboutBtn, SAVE_ABOUT_LABEL, true);
-    });
-  }
-  if (abTags) {
-    abTags.addEventListener('input', function () {
-      state.about.tags = (abTags.value || '').split(/[,，]/).map(function (x) { return x.trim(); }).filter(Boolean);
-      setBtnDirty(saveAboutBtn, SAVE_ABOUT_LABEL, true);
-    });
-  }
-
-  document.getElementById('ab-add-social').addEventListener('click', function () {
-    if (!Array.isArray(state.about.socials)) state.about.socials = [];
-    state.about.socials.push({ label: '', url: '' });
-    renderAboutLists();
-    setBtnDirty(saveAboutBtn, SAVE_ABOUT_LABEL, true);
-  });
-  document.getElementById('ab-add-friend').addEventListener('click', function () {
-    if (!Array.isArray(state.about.friends)) state.about.friends = [];
-    state.about.friends.push({ name: '', url: '', avatar: '', desc: '' });
-    renderAboutLists();
-    setBtnDirty(saveAboutBtn, SAVE_ABOUT_LABEL, true);
-  });
-  abSocialsList.addEventListener('input', function (e) {
-    var row = e.target.closest('[data-sidx]');
-    var fld = e.target.getAttribute('data-sfield');
-    if (!row || !fld) return;
-    var i = parseInt(row.getAttribute('data-sidx'), 10);
-    if (state.about.socials[i]) {
-      state.about.socials[i][fld] = e.target.value;
-      setBtnDirty(saveAboutBtn, SAVE_ABOUT_LABEL, true);
-    }
-  });
-  abSocialsList.addEventListener('click', function (e) {
-    if (!e.target.closest('[data-sdel]')) return;
-    var row = e.target.closest('[data-sidx]');
-    if (!row) return;
-    state.about.socials.splice(parseInt(row.getAttribute('data-sidx'), 10), 1);
-    renderAboutLists();
-    setBtnDirty(saveAboutBtn, SAVE_ABOUT_LABEL, true);
-  });
-  abFriendsList.addEventListener('input', function (e) {
-    var row = e.target.closest('[data-fidx]');
-    var fld = e.target.getAttribute('data-ffield');
-    if (!row || !fld) return;
-    var i = parseInt(row.getAttribute('data-fidx'), 10);
-    if (state.about.friends[i]) {
-      state.about.friends[i][fld] = e.target.value;
-      setBtnDirty(saveAboutBtn, SAVE_ABOUT_LABEL, true);
-    }
-  });
-  abFriendsList.addEventListener('click', function (e) {
-    var btn = e.target.closest('[data-fact]');
-    var row = e.target.closest('[data-fidx]');
-    if (!btn || !row) return;
-    var i = parseInt(row.getAttribute('data-fidx'), 10);
-    var act = btn.getAttribute('data-fact');
-    if (act === 'up' && i > 0) {
-      var t = state.about.friends[i - 1]; state.about.friends[i - 1] = state.about.friends[i]; state.about.friends[i] = t;
-      renderAboutLists();
-      setBtnDirty(saveAboutBtn, SAVE_ABOUT_LABEL, true);
-    } else if (act === 'down' && i < state.about.friends.length - 1) {
-      var t2 = state.about.friends[i + 1]; state.about.friends[i + 1] = state.about.friends[i]; state.about.friends[i] = t2;
-      renderAboutLists();
-      setBtnDirty(saveAboutBtn, SAVE_ABOUT_LABEL, true);
-    } else if (act === 'del') {
-      state.about.friends.splice(i, 1);
-      renderAboutLists();
-      setBtnDirty(saveAboutBtn, SAVE_ABOUT_LABEL, true);
-    }
-  });
-  saveAboutBtn.addEventListener('click', function () {
-    var nextSocs = [];
-    for (var si = 0; si < (state.about.socials || []).length; si++) {
-      var s = state.about.socials[si];
-      if (!s) continue;
-      var sl = (s.label || '').trim();
-      var suRaw = (s.url || '').trim();
-      if (!sl && !suRaw) continue;
-      if (!sl || !suRaw) {
-        showToast('请将第 ' + (si + 1) + ' 条社交链接的平台名与网址填写完整', true);
-        return;
-      }
-      var sNorm = normalizeStudioUrl(suRaw, true);
-      if (!sNorm.ok) {
-        showToast('社交链接「' + esc(sl) + '」的网址格式不正确，请输入 https:// 开头的有效地址', true);
-        return;
-      }
-      nextSocs.push({ label: sl, url: sNorm.url });
-    }
-    var nextFriends = [];
-    for (var fi = 0; fi < (state.about.friends || []).length; fi++) {
-      var f = state.about.friends[fi];
-      if (!f) continue;
-      var fn = (f.name || '').trim();
-      var fuRaw = (f.url || '').trim();
-      var faRaw = (f.avatar || '').trim();
-      var fd = (f.desc || '').trim();
-      if (!fn && !fuRaw && !faRaw && !fd) continue;
-      if (!fn || !fuRaw) {
-        showToast('请将第 ' + (fi + 1) + ' 条友链的昵称与网站地址填写完整', true);
-        return;
-      }
-      var fNorm = normalizeStudioUrl(fuRaw, false);
-      if (!fNorm.ok) {
-        showToast('友链「' + esc(fn) + '」的网址格式不正确，请输入 https:// 开头的有效地址', true);
-        return;
-      }
-      var faNorm = normalizeStudioUrl(faRaw, true);
-      if (!faNorm.ok) {
-        showToast('友链「' + esc(fn) + '」的头像链接格式不正确', true);
-        return;
-      }
-      nextFriends.push({ name: fn, url: fNorm.url, avatar: faNorm.url, desc: fd });
-    }
-    state.about.bio = abBio.value || '';
-    state.about.tags = (abTags.value || '').split(/[,，]/).map(function (x) { return x.trim(); }).filter(Boolean);
-    state.about.socials = nextSocs;
-    state.about.friends = nextFriends;
-    saveAboutBtn.disabled = true;
-    api('POST', '/api/studio/about', state.about)
-      .then(function () {
-        setBtnDirty(saveAboutBtn, SAVE_ABOUT_LABEL, false);
-        renderAboutAdmin();
-        showToast('关于与友链已保存生效 ✦ <a href="/about/" target="_blank">立即查看 ↗</a>');
-      })
-      .catch(function (err) { showToast(esc(err.message), true); })
-      .finally(function () { saveAboutBtn.disabled = false; });
-  });
-
-  /* =========================================================
      BGM Playlist Admin (PJAX Continuous Mini Vinyl Player)
      ========================================================= */
   var bgmFiles = document.getElementById('bgm-files');
@@ -4379,279 +3990,6 @@
   saveBgmBtn.addEventListener('click', saveBgmNow);
 
   /* =========================================================
-     Moments / 碎碎念 Quick Composer & Timeline Manager
-     ========================================================= */
-  var momComposeBox = document.getElementById('mom-compose-box');
-  var momText = document.getElementById('mom-text');
-  var momMood = document.getElementById('mom-mood');
-  var momPinned = document.getElementById('mom-pinned');
-  var momImgsPreview = document.getElementById('mom-imgs-preview');
-  var momImgBtn = document.getElementById('mom-img-btn');
-  var momImgFiles = document.getElementById('mom-img-files');
-  var momStatus = document.getElementById('mom-status');
-  var momSubmitBtn = document.getElementById('mom-submit-btn');
-  var momCancelEditBtn = document.getElementById('mom-cancel-edit-btn');
-  var momAdminList = document.getElementById('mom-admin-list');
-
-  function nowDateTimeStr() {
-    var d = new Date();
-    return todayStr() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-  }
-
-  function syncMoodChips() {
-    var cur = (momMood ? momMood.value : '').trim();
-    document.querySelectorAll('.mood-chip[data-mood-pick]').forEach(function (b) {
-      b.classList.toggle('is-active', b.getAttribute('data-mood-pick') === cur);
-    });
-  }
-
-  function renderMomImgsPreview() {
-    if (momImgBtn) momImgBtn.textContent = '🖼️ 配图 (' + state.momImgs.length + '/9)';
-    if (!momImgsPreview) return;
-    if (!state.momImgs.length) {
-      momImgsPreview.classList.add('hidden');
-      momImgsPreview.innerHTML = '';
-      return;
-    }
-    momImgsPreview.classList.remove('hidden');
-    momImgsPreview.innerHTML = state.momImgs.map(function (u, idx) {
-      return (
-        '<div class="mom-thumb-item">' +
-          '<img src="' + esc(u) + '" alt="" loading="lazy">' +
-          '<button type="button" class="mom-thumb-rm" data-mom-rmimg="' + idx + '" title="移除图片">✕</button>' +
-        '</div>'
-      );
-    }).join('');
-  }
-
-  function resetMomentComposer() {
-    state.editingMomentId = '';
-    state.momImgs = [];
-    if (momText) momText.value = '';
-    if (momMood) momMood.value = '';
-    if (momPinned) momPinned.checked = false;
-    if (momStatus) momStatus.textContent = '';
-    if (momSubmitBtn) momSubmitBtn.textContent = '✦ 发布碎碎念';
-    if (momCancelEditBtn) momCancelEditBtn.classList.add('hidden');
-    syncMoodChips();
-    renderMomImgsPreview();
-  }
-
-  function saveMomentsList(nextList, toastMsg, onSuccess) {
-    if (momSubmitBtn) momSubmitBtn.disabled = true;
-    return api('POST', '/api/studio/moments', nextList)
-      .then(function () {
-        state.moments = nextList;
-        if (onSuccess) onSuccess();
-        renderMomentsAdmin();
-        if (toastMsg) showToast(toastMsg);
-      })
-      .catch(function (err) { showToast(esc(err.message), true); })
-      .finally(function () { if (momSubmitBtn) momSubmitBtn.disabled = false; });
-  }
-
-  function renderMomentsAdmin() {
-    if (cntMoments) cntMoments.textContent = String(state.moments.length);
-    renderOverview();
-    if (!momAdminList) return;
-    if (!state.moments.length) {
-      momAdminList.innerHTML = '<p class="field-hint" style="text-align:center;padding:18px 0">还没有发过碎碎念～ 在上方输入框随手记录今天的小确幸吧 ✦</p>';
-      return;
-    }
-    momAdminList.innerHTML = state.moments.map(function (m, idx) {
-      var imgs = Array.isArray(m.images) ? m.images : [];
-      var imgHtml = imgs.length
-        ? '<div class="mom-row-imgs">' + imgs.map(function (u) {
-            return '<a href="' + esc(extractOrigUrl(u) || u) + '" target="_blank" rel="noopener"><img src="' + esc(u) + '" alt="" loading="lazy"></a>';
-          }).join('') + '</div>'
-        : '';
-      return (
-        '<div class="mom-row" data-mom-idx="' + idx + '">' +
-          '<div class="mom-row-head">' +
-            '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
-              (m.pinned ? '<span class="badge badge-pink">📌 置顶</span>' : '') +
-              (m.mood ? '<span class="badge badge-lilac">' + esc(m.mood) + '</span>' : '') +
-              '<span class="field-hint">' + esc(m.date || '') + '</span>' +
-            '</div>' +
-            '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
-              '<button class="btn btn-sm" type="button" data-mom-act="pin">' + (m.pinned ? '取消置顶' : '📌 置顶') + '</button>' +
-              '<button class="btn btn-soft btn-sm" type="button" data-mom-act="edit">编辑</button>' +
-              '<button class="btn btn-danger btn-sm" type="button" data-mom-act="del">删除</button>' +
-            '</div>' +
-          '</div>' +
-          (m.text ? '<p class="mom-row-text">' + esc(m.text) + '</p>' : '') +
-          imgHtml +
-        '</div>'
-      );
-    }).join('');
-  }
-
-  function handleMomentImgUpload(fileList) {
-    var remain = 9 - state.momImgs.length;
-    if (remain <= 0) { showToast('每条碎碎念最多配 9 张图哦～', true); return; }
-    var imgs = Array.prototype.slice.call(fileList || []).filter(function (f) {
-      return f && f.type && f.type.indexOf('image/') === 0;
-    }).slice(0, remain);
-    if (!imgs.length) return;
-    state.momUploading++;
-    if (momSubmitBtn) momSubmitBtn.disabled = true;
-    momStatus.textContent = '正在上传 ' + imgs.length + ' 张配图...';
-    var chain = Promise.resolve();
-    imgs.forEach(function (file, idx) {
-      chain = chain.then(function () {
-        if (state.momImgs.length >= 9) return;
-        momStatus.textContent = '上传配图 (' + (idx + 1) + '/' + imgs.length + ')...';
-        return uploadImageFile(file).then(function (url) {
-          if (state.momImgs.length < 9) {
-            state.momImgs.push(url);
-            renderMomImgsPreview();
-          }
-        });
-      });
-    });
-    chain
-      .then(function () { momStatus.textContent = '配图已就绪 ✦'; })
-      .catch(function (err) {
-        momStatus.textContent = '';
-        showToast(esc(err.message), true);
-      })
-      .finally(function () {
-        state.momUploading = Math.max(0, state.momUploading - 1);
-        if (momSubmitBtn && state.momUploading === 0) momSubmitBtn.disabled = false;
-      });
-  }
-
-  function submitMoment() {
-    if (state.momUploading > 0) {
-      showToast('配图正在上传中，请稍候完成再发送～', true);
-      return;
-    }
-    var txt = (momText.value || '').trim();
-    if (!txt && !state.momImgs.length) {
-      showToast('写点文字或配一张图片再发送吧～', true);
-      if (momText) momText.focus();
-      return;
-    }
-    var mood = (momMood.value || '').trim();
-    var pinned = !!(momPinned && momPinned.checked);
-    var nextList = state.moments.map(function (it) { return Object.assign({}, it); });
-    if (state.editingMomentId) {
-      var found = nextList.find(function (m) { return m && m.id === state.editingMomentId; });
-      if (found) {
-        found.text = txt;
-        found.mood = mood;
-        found.pinned = pinned;
-        found.images = state.momImgs.slice(0, 9);
-      }
-      saveMomentsList(nextList, '碎碎念修改已保存 ✦ <a href="/moments/" target="_blank">立即查看 ↗</a>', resetMomentComposer);
-    } else {
-      nextList.unshift({
-        id: 'm-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-        text: txt,
-        images: state.momImgs.slice(0, 9),
-        mood: mood,
-        date: nowDateTimeStr(),
-        pinned: pinned
-      });
-      saveMomentsList(nextList, '碎碎念发布成功 ✦ <a href="/moments/" target="_blank">查看动态页 ↗</a>', resetMomentComposer);
-    }
-  }
-
-  document.querySelectorAll('.mood-chip[data-mood-pick]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      var val = btn.getAttribute('data-mood-pick') || '';
-      momMood.value = (momMood.value.trim() === val) ? '' : val;
-      syncMoodChips();
-    });
-  });
-  if (momMood) momMood.addEventListener('input', syncMoodChips);
-  if (momImgBtn) momImgBtn.addEventListener('click', function () { momImgFiles.click(); });
-  if (momImgFiles) momImgFiles.addEventListener('change', function () {
-    handleMomentImgUpload(momImgFiles.files);
-    momImgFiles.value = '';
-  });
-  if (momImgsPreview) momImgsPreview.addEventListener('click', function (e) {
-    var rm = e.target.closest('[data-mom-rmimg]');
-    if (!rm) return;
-    state.momImgs.splice(parseInt(rm.getAttribute('data-mom-rmimg'), 10), 1);
-    renderMomImgsPreview();
-  });
-  if (momComposeBox) {
-    momComposeBox.addEventListener('dragover', function (e) { e.preventDefault(); momComposeBox.classList.add('is-drag'); });
-    momComposeBox.addEventListener('dragleave', function () { momComposeBox.classList.remove('is-drag'); });
-    momComposeBox.addEventListener('drop', function (e) {
-      e.preventDefault();
-      momComposeBox.classList.remove('is-drag');
-      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
-        handleMomentImgUpload(e.dataTransfer.files);
-      }
-    });
-  }
-  if (momText) {
-    momText.addEventListener('keydown', function (e) {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-        e.preventDefault();
-        submitMoment();
-      }
-    });
-    momText.addEventListener('paste', function (e) {
-      if (!e.clipboardData || !e.clipboardData.items) return;
-      var files = [];
-      for (var i = 0; i < e.clipboardData.items.length; i++) {
-        var it = e.clipboardData.items[i];
-        if (it.kind === 'file' && it.type && it.type.indexOf('image/') === 0) {
-          var f = it.getAsFile();
-          if (f) files.push(f);
-        }
-      }
-      if (files.length) {
-        e.preventDefault();
-        handleMomentImgUpload(files);
-      }
-    });
-  }
-  if (momSubmitBtn) momSubmitBtn.addEventListener('click', submitMoment);
-  if (momCancelEditBtn) momCancelEditBtn.addEventListener('click', function () {
-    resetMomentComposer();
-    showToast('已取消编辑');
-  });
-  if (momAdminList) {
-    momAdminList.addEventListener('click', function (e) {
-      var btn = e.target.closest('[data-mom-act]');
-      var row = e.target.closest('[data-mom-idx]');
-      if (!btn || !row) return;
-      var i = parseInt(row.getAttribute('data-mom-idx'), 10);
-      var m = state.moments[i];
-      if (!m) return;
-      var act = btn.getAttribute('data-mom-act');
-      if (act === 'pin') {
-        var nextPin = !m.pinned;
-        var nextListP = state.moments.map(function (it, idx) {
-          return idx === i ? Object.assign({}, it, { pinned: nextPin }) : it;
-        });
-        saveMomentsList(nextListP, nextPin ? '已置顶该条碎碎念 📌' : '已取消置顶');
-      } else if (act === 'edit') {
-        state.editingMomentId = m.id;
-        state.momImgs = Array.isArray(m.images) ? m.images.slice(0, 9) : [];
-        momText.value = m.text || '';
-        momMood.value = m.mood || '';
-        momPinned.checked = !!m.pinned;
-        momSubmitBtn.textContent = '✦ 保存修改';
-        momCancelEditBtn.classList.remove('hidden');
-        syncMoodChips();
-        renderMomImgsPreview();
-        momText.focus();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      } else if (act === 'del') {
-        if (!confirm('确定删除这条碎碎念吗？')) return;
-        var nextListD = state.moments.filter(function (_, idx) { return idx !== i; });
-        var wasEditing = (state.editingMomentId === m.id);
-        saveMomentsList(nextListD, '碎碎念已删除（配图保留在媒体库）', wasEditing ? resetMomentComposer : null);
-      }
-    });
-  }
-
-  /* =========================================================
      One-Click Full Site Backup Download (.tar, native streaming)
      ========================================================= */
   var backupDownloadBtn = document.getElementById('backup-download-btn');
@@ -4798,40 +4136,27 @@
       api('GET', '/api/studio/categories'),
       api('GET', '/api/studio/settings'),
       fetch('/gallery.json', { credentials: 'same-origin', cache: 'no-store' }).then(function (r) { return r.json(); }).catch(function () { return []; }),
-      fetch('/about.json', { credentials: 'same-origin', cache: 'no-store' }).then(function (r) { return r.json(); }).catch(function () { return {}; }),
       fetch('/bgm.json', { credentials: 'same-origin', cache: 'no-store' }).then(function (r) { return r.json(); }).catch(function () { return []; }),
       api('GET', '/api/studio/media').catch(function () { return []; }),
-      fetch('/moments.json', { credentials: 'same-origin', cache: 'no-store' }).then(function (r) { return r.json(); }).catch(function () { return []; }),
       fetch('/api/stats', { credentials: 'same-origin', cache: 'no-store' }).then(function (r) { return r.json(); }).catch(function () { return {}; })
     ]).then(function (res) {
       state.posts = Array.isArray(res[0]) ? res[0] : [];
       state.cats = Array.isArray(res[1]) ? res[1] : [];
       state.gallery = Array.isArray(res[3]) ? res[3] : [];
-      var ab = (res[4] && typeof res[4] === 'object') ? res[4] : {};
-      state.about = {
-        bio: ab.bio || '',
-        tags: Array.isArray(ab.tags) ? ab.tags : [],
-        socials: Array.isArray(ab.socials) ? ab.socials : [],
-        friends: Array.isArray(ab.friends) ? ab.friends : []
-      };
-      state.bgm = Array.isArray(res[5]) ? res[5] : [];
-      state.media = Array.isArray(res[6]) ? res[6] : [];
-      state.moments = Array.isArray(res[7]) ? res[7] : [];
-      var stObj = (res[8] && typeof res[8] === 'object') ? res[8] : {};
+      state.bgm = Array.isArray(res[4]) ? res[4] : [];
+      state.media = Array.isArray(res[5]) ? res[5] : [];
+      var stObj = (res[6] && typeof res[6] === 'object') ? res[6] : {};
       state.statsTotal = { views: stObj.total_views || 0, likes: stObj.total_likes || 0 };
       state.statsMap = {};
       (Array.isArray(stObj.items) ? stObj.items : []).forEach(function (it) {
         if (it && it.slug) state.statsMap[it.slug] = { views: it.views || 0, likes: it.likes || 0 };
       });
       setBtnDirty(saveGalleryBtn, SAVE_GAL_LABEL, false);
-      setBtnDirty(saveAboutBtn, SAVE_ABOUT_LABEL, false);
       setBtnDirty(saveBgmBtn, SAVE_BGM_LABEL, false);
       renderPosts();
       renderTagSuggestions();
       renderCats();
-      renderMomentsAdmin();
       renderGalleryAdmin();
-      renderAboutAdmin();
       renderBgmAdmin();
       renderMedia();
       renderOverview();

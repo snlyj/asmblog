@@ -79,8 +79,6 @@ ct_html: .asciz "text/html; charset=utf-8"
 ct_json: .asciz "application/json; charset=utf-8"
 .globl ct_xml
 ct_xml:  .asciz "application/xml; charset=utf-8"
-.globl ct_rss
-ct_rss:  .asciz "application/rss+xml; charset=utf-8"
 .globl ct_txt
 ct_txt:  .asciz "text/plain; charset=utf-8"
 

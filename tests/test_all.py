@@ -117,7 +117,6 @@ def test_cli_init_new_build():
             "dist/tags/index.html",
             "dist/search/index.html",
             "dist/search-index.json",
-            "dist/rss.xml",
             "dist/sitemap.xml",
             "dist/404.html",
             "dist/favicon.ico",
@@ -126,6 +125,8 @@ def test_cli_init_new_build():
         ]:
             p = os.path.join(tmp, rel)
             assert os.path.isfile(p) and os.path.getsize(p) > 0, f"missing/empty {rel}"
+        for removed_rel in ("dist/rss.xml", "dist/about/index.html", "dist/moments/index.html"):
+            assert not os.path.exists(os.path.join(tmp, removed_rel)), f"removed SSG artifact must not exist: {removed_rel}"
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("[PASS] CLI init / new / build / slug validation")
@@ -152,25 +153,21 @@ def test_site_ssg_build():
         sidx = json.loads(open(os.path.join(dist_tmp, "search-index.json"), encoding="utf-8").read())
         assert_eq(len(sidx), 3, "search-index count")
 
-        # Valid XML for RSS and Sitemap + SSG gallery/about/moments/bgm outputs
-        rss = ET.fromstring(open(os.path.join(dist_tmp, "rss.xml"), encoding="utf-8").read())
-        assert len(rss.findall(".//item")) == 3
+        # Valid XML for Sitemap + SSG gallery/bgm outputs (no RSS/About/Moments)
         sm = ET.fromstring(open(os.path.join(dist_tmp, "sitemap.xml"), encoding="utf-8").read())
-        assert len(list(sm)) == 7  # home + gallery + about + moments + 3 posts
+        assert len(list(sm)) == 5  # home + gallery + 3 posts
         assert "精选画廊" in open(os.path.join(dist_tmp, "gallery/index.html"), encoding="utf-8").read()
-        assert "friends-grid" in open(os.path.join(dist_tmp, "about/index.html"), encoding="utf-8").read()
-        assert "moments-feed" in open(os.path.join(dist_tmp, "moments/index.html"), encoding="utf-8").read()
         assert isinstance(json.loads(open(os.path.join(dist_tmp, "gallery.json"), encoding="utf-8").read()), list)
-        assert isinstance(json.loads(open(os.path.join(dist_tmp, "about.json"), encoding="utf-8").read()), dict)
         assert isinstance(json.loads(open(os.path.join(dist_tmp, "bgm.json"), encoding="utf-8").read()), list)
-        assert isinstance(json.loads(open(os.path.join(dist_tmp, "moments.json"), encoding="utf-8").read()), list)
+        for removed_ssg in ("rss.xml", "about/index.html", "moments/index.html", "about.json", "moments.json"):
+            assert not os.path.exists(os.path.join(dist_tmp, removed_ssg)), f"removed SSG artifact must not exist: {removed_ssg}"
 
         # Copied static assets
         assert os.path.getsize(os.path.join(dist_tmp, "static/sky-ribbon.css")) > 500
         assert os.path.getsize(os.path.join(dist_tmp, "static/sky-ribbon.js")) > 300
     finally:
         shutil.rmtree(dist_tmp, ignore_errors=True)
-    print("[PASS] Main site SSG build (HTML, UTF-8 tags, JSON, RSS XML, Sitemap XML, static copy)")
+    print("[PASS] Main site SSG build (HTML, UTF-8 tags, JSON, Sitemap XML, static copy)")
 
 
 def test_server():
@@ -235,17 +232,10 @@ def test_server():
             "/search?q=assembly",
             "/gallery",
             "/gallery/",
-            "/about",
-            "/about/",
-            "/moments",
-            "/moments/",
             "/gallery.json",
-            "/about.json",
             "/bgm.json",
-            "/moments.json",
             "/api/stats",
             "/search-index.json",
-            "/rss.xml",
             "/sitemap.xml",
             "/healthz",
             "/static/sky-ribbon.css",
@@ -265,12 +255,17 @@ def test_server():
             assert_eq(st, 200, f"GET {r}")
             assert len(body) > 0, f"empty body for {r}"
 
+        for removed_r in ("/about", "/about/", "/moments", "/moments/", "/about.json", "/moments.json", "/rss.xml"):
+            st_rm, _, _ = http_req(removed_r)
+            assert_eq(st_rm, 404, f"removed route {removed_r} must return 404")
+
         _, _, home_html = http_req("/")
         home_txt = home_html.decode("utf-8")
         assert "SkyRibbon Blog" in home_txt and "Sakura" in home_txt, "site title/author missing"
         assert "Pure x86-64 Assembly Anime Static Blog" in home_txt, "custom subtitle missing"
         assert "footer-pill" in home_txt and "Made with ♡" in home_txt, "footer pill frame or footer_text missing"
         assert "/studio" not in home_txt, "studio must stay hidden from public homepage"
+        assert "/moments/" not in home_txt and "/about/" not in home_txt and "/rss.xml" not in home_txt, "removed nav links must not appear on homepage"
         assert "/static/hero-banner.webp" in home_txt and "/static/avatar.webp" in home_txt, "anime theme WebP preview assets missing"
         assert "orig=/static/hero-banner.jpg" in home_txt and "orig=/static/avatar.jpg" in home_txt, "original HD fallback query missing"
 
@@ -310,7 +305,7 @@ def test_server():
         assert_eq(st_m, 200, "mismatched If-None-Match 200")
 
         # Dynamic pages: content-hash weak ETag + no-cache + 304 revalidation
-        for dyn in ("/", "/post/welcome-to-asmblog/", "/archive/", "/rss.xml", "/sitemap.xml", "/search-index.json"):
+        for dyn in ("/", "/post/welcome-to-asmblog/", "/archive/", "/sitemap.xml", "/search-index.json"):
             st_d, hd, bd = http_req(dyn)
             assert_eq(st_d, 200, f"GET {dyn}")
             dtag = hd.get("ETag", "")
@@ -332,27 +327,27 @@ def test_server():
         st_404, hd_404, _ = http_req("/does-not-exist", headers={"If-None-Match": "*"})
         assert_eq(st_404, 404, "404 must ignore If-None-Match")
 
-        st_imm, hdrs_imm, css_v27 = http_req("/static/sky-ribbon.css?v=27")
+        st_imm, hdrs_imm, css_v28 = http_req("/static/sky-ribbon.css?v=28")
         assert_eq(st_imm, 200, "versioned static css 200")
         assert "immutable" in hdrs_imm.get("Cache-Control", ""), f"expected immutable on versioned URL: {hdrs_imm}"
-        css_rules = re.sub(rb"/\*[\s\S]*?\*/", b"", css_v27)
+        css_rules = re.sub(rb"/\*[\s\S]*?\*/", b"", css_v28)
         for forbidden in (b"100dvh", b"backdrop-filter", b"filter: blur", b"position: sticky", b"--surface-soft"):
             assert forbidden not in css_rules, f"forbidden/broken CSS rule found: {forbidden!r}"
-        for required_css in (b"hover: hover", b"contain: layout style", b".sky-ambient", b".cloud-wave-back", b".hero-star", b".avatar-charm", b".sr-ready", b".sr-in", b".toc-slider", b".cat-slider", b".lb-slide-next", b"lockShake", b"jellyPop", b".comments-skeleton", b".giscus-host", b".gal-media", b".gal-hd-pill", b".like-spark", b".bgm-eq", b".footer-star", b".is-article-enter", b".is-opening", b".is-filtering", b"articleCardEnter", b".md-spoiler", b".md-callout", b".md-table", b".task-item", b".post-lock-card", b".lock-badge", b".hl-kw", b".lightbox", b".lightbox-badge", b".prose-video", b".pjax-loader", b".post-grid", b".pin-badge", b".gallery-masonry", b".about-hero-card", b".friends-grid", b".bgm-dock", b"visibility: hidden", b".draft-preview-banner", b".like-btn", b".moments-feed", b".moment-card", b".home-moment-bar", b".related-card", b".resume-pill", b".cmd-quick-row", b".toc-desktop", b".toc-mobile", b".toc-sheet", b".article-fabs", b".cmd-modal", b".font-size-ctrl", b".sky-toast", b".search-hl", b".archive-year", b".comments-card"):
+        for required_css in (b"hover: hover", b"contain: layout style", b".sky-ambient", b".cloud-wave-back", b".hero-star", b".avatar-charm", b".sr-ready", b".sr-in", b".toc-slider", b".cat-slider", b".lb-slide-next", b"lockShake", b"jellyPop", b".comments-skeleton", b".giscus-host", b".gal-media", b".gal-hd-pill", b".like-spark", b".bgm-eq", b".footer-star", b".is-article-enter", b".is-opening", b".is-filtering", b"articleCardEnter", b".md-spoiler", b".md-callout", b".md-table", b".task-item", b".post-lock-card", b".lock-badge", b".hl-kw", b".lightbox", b".lightbox-badge", b".prose-video", b".pjax-loader", b".post-grid", b".pin-badge", b".gallery-masonry", b".bgm-dock", b"visibility: hidden", b".draft-preview-banner", b".like-btn", b".related-card", b".resume-pill", b".cmd-quick-row", b".toc-desktop", b".toc-mobile", b".toc-sheet", b".article-fabs", b".cmd-modal", b".font-size-ctrl", b".sky-toast", b".search-hl", b".archive-year", b".comments-card"):
             assert required_css in css_rules, f"missing expected UI CSS rule: {required_css!r}"
 
-        st_js, _, js_v27 = http_req("/static/sky-ribbon.js?v=27")
+        st_js, _, js_v28 = http_req("/static/sky-ribbon.js?v=28")
         assert_eq(st_js, 200, "versioned static js 200")
-        for required_js in (b"img-lightbox", b"extractOrigUrl", b"loadedOrigs", b"zoomLightboxAt", b"preloadAdjacent", b"enhanceVideos", b"highlightCodeEl", b"enhanceSpoilers", b"initPostUnlock", b"initGallery", b"initAbout", b"initMoments", b"initArticleStats", b"initRelatedPosts", b"initReadingResume", b"initHomeEnhancements", b"formatRelativeTime", b"formatMomentText", b"syncThemeColor", b"initBgmPlayer", b"pauseBgm", b"ring-progress", b"pjax-loader", b"initArticleExtras", b"initArchiveYears", b"initComments", b"warmGiscus", b"syncGiscusTheme", b"setLightboxZoom", b"showToast", b"highlightText", b"openCmdSearch", b"openTocSheet", b"applyFontSize", b"scrollMemo", b"touchstart", b"pointerenter", b"scheduleMetrics", b"runWhenIdle", b"fetchJsonCached", b"patchStatsCache", b"navSeq", b"initScrollReveal", b"initCardSpotlight", b"burstLikeHearts", b"moveTocSlider", b"triggerArticleEnter", b"filterHomeCategory", b"syncCatSlider", b"lb-slide-next", b"is-shake", b"is-opening", b"bgm-eq", b"gal-hd-pill"):
-            assert required_js in js_v27, f"missing expected UI JS feature: {required_js!r}"
-        assert b"'data-loading', 'lazy'" not in js_v27, "Giscus must not double-lazy-delay comments!"
+        for required_js in (b"img-lightbox", b"extractOrigUrl", b"loadedOrigs", b"zoomLightboxAt", b"preloadAdjacent", b"enhanceVideos", b"highlightCodeEl", b"enhanceSpoilers", b"initPostUnlock", b"initGallery", b"initArticleStats", b"initRelatedPosts", b"initReadingResume", b"initHomeEnhancements", b"syncThemeColor", b"initBgmPlayer", b"pauseBgm", b"ring-progress", b"pjax-loader", b"initArticleExtras", b"initArchiveYears", b"initComments", b"warmGiscus", b"syncGiscusTheme", b"setLightboxZoom", b"showToast", b"highlightText", b"openCmdSearch", b"openTocSheet", b"applyFontSize", b"scrollMemo", b"touchstart", b"pointerenter", b"scheduleMetrics", b"runWhenIdle", b"fetchJsonCached", b"patchStatsCache", b"navSeq", b"initScrollReveal", b"initCardSpotlight", b"burstLikeHearts", b"moveTocSlider", b"triggerArticleEnter", b"filterHomeCategory", b"syncCatSlider", b"lb-slide-next", b"is-shake", b"is-opening", b"bgm-eq", b"gal-hd-pill"):
+            assert required_js in js_v28, f"missing expected UI JS feature: {required_js!r}"
+        assert b"'data-loading', 'lazy'" not in js_v28, "Giscus must not double-lazy-delay comments!"
         st_mf, h_mf, b_mf = http_req("/static/manifest.json?v=1")
         assert_eq(st_mf, 200, "GET /static/manifest.json?v=1")
         assert "application/json" in h_mf.get("Content-Type", "") and "immutable" in h_mf.get("Cache-Control", "") and json.loads(b_mf)["display"] == "standalone"
 
         _, _, sm_xml = http_req("/sitemap.xml")
         sm_txt = sm_xml.decode("utf-8")
-        assert "/gallery/</loc>" in sm_txt and "/about/</loc>" in sm_txt and "/moments/</loc>" in sm_txt, "sitemap must include /gallery/, /about/ and /moments/"
+        assert "/gallery/</loc>" in sm_txt and "/about/</loc>" not in sm_txt and "/moments/</loc>" not in sm_txt, "sitemap must include /gallery/ and exclude /about/ and /moments/"
 
         # Open Graph / Twitter Card social preview meta + zero-bloat Giscus hidden by default
         assert 'property="og:type" content="website"' in home_txt
@@ -494,8 +489,10 @@ def test_server():
         st_txt = st_page.decode("utf-8")
         assert "作者秘密写作室" in st_txt
         assert "crop-modal" in st_txt and "crop-stage" in st_txt and "tab-settings" in st_txt, "studio UI features missing"
-        for required_st in ("draft-restore-bar", "upload-progress-wrap", "posts-filter-bar", "posts-stats-badge", "posts-sort", "studio-theme-btn", "word-count-badge", "data-toggle-draft", "data-toggle-pin", "f-pinned", "tab-moments", "mom-compose-box", "tab-gallery", "tab-media", "tab-about", "tab-bgm", "media-clean-btn", "backup-download-btn", "media-picker-modal", "auto-summary-btn", "tag-suggest-chips", "toggle-pass-btn"):
+        for required_st in ("draft-restore-bar", "upload-progress-wrap", "posts-filter-bar", "posts-stats-badge", "posts-sort", "studio-theme-btn", "word-count-badge", "data-toggle-draft", "data-toggle-pin", "f-pinned", "tab-gallery", "tab-media", "tab-bgm", "media-clean-btn", "backup-download-btn", "media-picker-modal", "auto-summary-btn", "tag-suggest-chips", "toggle-pass-btn"):
             assert required_st in st_txt, f"missing Studio UX feature: {required_st}"
+        for removed_st in ("tab-moments", "tab-about", "mom-compose-box", "save-about-btn"):
+            assert removed_st not in st_txt, f"removed Studio UI must not remain: {removed_st}"
 
         # Must block unauthenticated Studio API requests (including forged raw SHA256 hash cookie!)
         forged_hdr = {"Cookie": f"asmblog_studio={test_hash}"}
@@ -509,9 +506,7 @@ def test_server():
             ("POST", "/api/studio/upload"),
             ("POST", "/api/studio/upload-audio"),
             ("POST", "/api/studio/gallery"),
-            ("POST", "/api/studio/about"),
             ("POST", "/api/studio/bgm"),
-            ("POST", "/api/studio/moments"),
             ("GET", "/api/studio/media"),
             ("POST", "/api/studio/media/delete"),
             ("GET", "/api/studio/backup"),
@@ -519,6 +514,9 @@ def test_server():
         ]:
             st_u, _, _ = http_req(u, method=m, headers=forged_hdr, data=(b"{}" if m == "POST" else None))
             assert_eq(st_u, 401, f"unauth/forged {m} {u} must return 401")
+        for rm_ep in ("/api/studio/about", "/api/studio/moments"):
+            st_rme, _, _ = http_req(rm_ep, method="POST", headers=forged_hdr, data=b"{}")
+            assert_eq(st_rme, 404, f"removed endpoint {rm_ep} must return 404")
 
         # Wrong passphrase rejected
         st_bad, _, _ = http_req(
@@ -722,20 +720,16 @@ def test_server():
         assert_eq(gp_obj["pinned"], True, "pinned flag round-trip")
         assert f"![可爱插图]({up_url})" in gp_obj["content"]
 
-        # Curated Gallery, About/Friends, Moments, Audio BGM, Views/Likes, Draft Preview, Media Library & .tar Backup E2E
+        # Curated Gallery, Audio BGM, Views/Likes, Draft Preview, Media Library & .tar Backup E2E
         gal_path = os.path.join(SITE, "content/gallery.json")
-        abt_path = os.path.join(SITE, "content/about.json")
         bgm_path = os.path.join(SITE, "content/bgm.json")
-        mom_path = os.path.join(SITE, "content/moments.json")
         stats_path = stats_seed_path
-        temp_files.extend([gal_path, abt_path, bgm_path, mom_path])
+        temp_files.extend([gal_path, bgm_path])
 
         # 1) Curated Gallery save & public read (+ reject truncated/mismatched JSON)
         for ep, bad_j in [
             ("/api/studio/gallery", b'[{"id":"truncated"'),
-            ("/api/studio/about", b'{"bio":"mismatched"]'),
             ("/api/studio/bgm", b'[{}'),
-            ("/api/studio/moments", b'[{"id":"bad"'),
         ]:
             st_tj, _, _ = http_req(ep, method="POST", headers={**cookie_hdr, "Content-Type": "application/json"}, data=bad_j)
             assert_eq(st_tj, 400, f"{ep} must reject truncated/mismatched JSON")
@@ -746,14 +740,7 @@ def test_server():
         assert_eq(json.loads(http_req("/gallery.json")[2])[0]["title"], "晴空美少女", "GET /gallery.json")
         assert "精选画廊" in http_req("/gallery/")[2].decode("utf-8")
 
-        # 2) About & Friends save & public read
-        abt_data = {"bio": "你好晴空\n第二行简介", "tags": ["二次元", "插画"], "socials": [{"label": "GitHub", "url": "https://github.com/snlyj"}], "friends": [{"name": "晴空友链", "url": "https://example.com", "avatar": up_url, "desc": "好朋友"}]}
-        st_as, _, _ = http_req("/api/studio/about", method="POST", headers={**cookie_hdr, "Content-Type": "application/json"}, data=json.dumps(abt_data).encode())
-        assert_eq(st_as, 200, "POST /api/studio/about")
-        assert_eq(json.loads(http_req("/about.json")[2])["friends"][0]["name"], "晴空友链", "GET /about.json")
-        assert "friends-grid" in http_req("/about/")[2].decode("utf-8")
-
-        # 3) Audio MP3 upload + audio/mpeg MIME + Range 206 + BGM playlist save
+        # 2) Audio MP3 upload + audio/mpeg MIME + Range 206 + BGM playlist save
         fake_mp3 = b"ID3\x03\x00\x00\x00\x00\x00\x00" + (b"\xff\xfb\x90\x00" * 16)
         st_au, _, au_body = http_req("/api/studio/upload-audio?done=1", method="POST", headers={**cookie_hdr, "Content-Type": "application/octet-stream"}, data=fake_mp3)
         assert_eq(st_au, 200, "upload MP3 audio 200")
@@ -771,20 +758,7 @@ def test_server():
         assert_eq(st_bs, 200, "POST /api/studio/bgm")
         assert_eq(json.loads(http_req("/bgm.json")[2])[0]["title"], "晴空微风", "GET /bgm.json")
 
-        # 3b) Moments / 碎碎念 save, public read & image reference protection
-        st_mu, _, mu_body = http_req("/api/studio/upload", method="POST", headers={**cookie_hdr, "Content-Type": "image/png"}, data=tiny_png)
-        assert_eq(st_mu, 201, "upload moment PNG")
-        mom_img_url = json.loads(mu_body)["url"]
-        mom_img_name = mom_img_url.rsplit("/", 1)[-1]
-        mom_img_disk = os.path.join(SITE, "content/uploads", mom_img_name)
-        temp_files.append(mom_img_disk)
-        mom_data = [{"id": "m1", "text": "今天晴空超美 https://example.com ✨", "images": [mom_img_url], "mood": "✨ 日常", "date": "2026-11-27 10:00", "pinned": True}]
-        st_ms, _, _ = http_req("/api/studio/moments", method="POST", headers={**cookie_hdr, "Content-Type": "application/json"}, data=json.dumps(mom_data).encode())
-        assert_eq(st_ms, 200, "POST /api/studio/moments")
-        assert_eq(json.loads(http_req("/moments.json")[2])[0]["mood"], "✨ 日常", "GET /moments.json")
-        assert "moments-feed" in http_req("/moments/")[2].decode("utf-8")
-
-        # 3c) Zero-Tracker Post Views & Heart Likes API (including disk reload from pre-seeded stats.txt + 429 rate-limit!)
+        # 3) Zero-Tracker Post Views & Heart Likes API (including disk reload from pre-seeded stats.txt + 429 rate-limit!)
         st_s0, _, bs0 = http_req("/api/stats/welcome-to-asmblog")
         assert_eq(st_s0, 200, "GET pre-seeded stats")
         assert_eq(json.loads(bs0), {"slug": "welcome-to-asmblog", "views": 7, "likes": 3}, "must load persisted stats.txt cleanly")
@@ -843,7 +817,6 @@ def test_server():
         aud_name = aud_url.rsplit("/", 1)[-1]
         assert media_by_name[up_name]["used"] is True and media_by_name[up_name]["part"] is False
         assert media_by_name[aud_name]["used"] is True and media_by_name[aud_name]["part"] is False
-        assert media_by_name[mom_img_name]["used"] is True and media_by_name[mom_img_name]["part"] is False, "moment photo must be protected as used!"
         assert media_by_name[unused_name]["used"] is False and media_by_name[unused_name]["part"] is False
         assert media_by_name[orphan_part_name]["used"] is False and media_by_name[orphan_part_name]["part"] is True
 
@@ -860,12 +833,9 @@ def test_server():
                 "asmblog-backup/config.ini",
                 "asmblog-backup/content/posts/welcome-to-asmblog.md",
                 "asmblog-backup/content/gallery.json",
-                "asmblog-backup/content/about.json",
                 "asmblog-backup/content/bgm.json",
-                "asmblog-backup/content/moments.json",
                 "asmblog-backup/content/stats.txt",
                 f"asmblog-backup/content/uploads/{up_name}",
-                f"asmblog-backup/content/uploads/{mom_img_name}",
             ):
                 assert req_arc in names, f"missing expected backup member {req_arc} in {sorted(names)}"
             assert all("/." not in n for n in names), f"hidden dotfile leaked into backup tar: {names}"
@@ -888,7 +858,7 @@ def test_server():
             st_od, _, _ = http_req("/api/studio/media/delete", method="POST", headers={**cookie_hdr, "Content-Type": "application/json"}, data=json.dumps({"name": ok_n}).encode())
             assert_eq(st_od, 200, f"media delete {ok_n}")
         assert not os.path.exists(orphan_part_disk)
-        for p_clean in (gal_path, abt_path, bgm_path, mom_path, stats_path, aud_disk, mom_img_disk):
+        for p_clean in (gal_path, bgm_path, stats_path, aud_disk):
             if os.path.exists(p_clean):
                 os.unlink(p_clean)
                 temp_files.remove(p_clean)
@@ -949,7 +919,7 @@ def test_server():
         assert_eq(http_req("/studio")[0], 404, "old /studio must 404 after studio_path changed")
         st_sr, _, b_sr = http_req("/my-secret-room")
         assert_eq(st_sr, 200, "new custom studio_path must return 200")
-        assert b"studio-overview" in b_sr and b"f-post-pass" in b_sr and b"quick-mom-btn" in b_sr, "Studio v1.6.0 UI missing"
+        assert b"studio-overview" in b_sr and b"f-post-pass" in b_sr and b"quick-mom-btn" not in b_sr, "Studio overview/lock UI mismatch"
 
         # 8b. v1.6.0 Rich Markdown Extensions (Table + Spoiler + Strikethrough + Task Lists + Callouts + XSS)
         temp_files.append(os.path.join(SITE, "content/posts/rich-md-test.md"))
@@ -1021,13 +991,12 @@ def test_server():
         )
         assert_eq(st_lp, 200, "create password-protected post")
 
-        # Guest sees lock gate, ZERO secret body/summary in post, RSS, search-index, or /search
+        # Guest sees lock gate, ZERO secret body/summary in post, search-index, or /search
         st_g, h_g, b_g = http_req("/post/secret-diary-test/")
         assert_eq(st_g, 200, "guest GET locked post returns 200 gate")
         assert "no-store" in h_g.get("Cache-Control", ""), "locked post must send no-store"
         g_html = b_g.decode("utf-8")
         assert 'id="post-lock-card"' in g_html and secret_needle not in g_html and secret_sum not in g_html, "guest locked gate leaked secret!"
-        assert secret_sum not in http_req("/rss.xml")[2].decode("utf-8"), "RSS leaked locked post summary"
         assert secret_sum not in http_req("/search-index.json")[2].decode("utf-8"), "search-index leaked locked post summary"
         assert "secret-diary-test" not in http_req("/search/?q=" + secret_needle)[2].decode("utf-8"), "server search oracle leaked locked post body"
 

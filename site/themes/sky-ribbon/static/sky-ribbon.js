@@ -324,11 +324,9 @@
 
   function matchNavKey(pathname) {
     var p = pathname || window.location.pathname;
-    if (p.indexOf('/moments') === 0) return '/moments';
     if (p.indexOf('/gallery') === 0) return '/gallery';
     if (p.indexOf('/archive') === 0) return '/archive';
     if (p.indexOf('/tags') === 0 || p.indexOf('/tag/') === 0) return '/tags';
-    if (p.indexOf('/about') === 0) return '/about';
     if (p.indexOf('/search') === 0) return '/search';
     return '/';
   }
@@ -965,7 +963,6 @@
   function initLightbox() {
     bindLightboxGroup('.article-cover, .prose img');
     bindLightboxGroup('.hero-banner-img');
-    bindLightboxGroup('.about-avatar-img');
     bindLightboxGroup('.not-found-img');
   }
 
@@ -1149,7 +1146,7 @@
   var spotX = 0;
   var spotY = 0;
   var spotRaf = 0;
-  var SPOT_SEL = '.post-card, .gal-card, .moment-card, .friend-card, .related-item, .post-nav-card';
+  var SPOT_SEL = '.post-card, .gal-card, .related-item, .post-nav-card';
 
   function initCardSpotlight() {
     if (reducedMotion || !window.matchMedia || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
@@ -1747,10 +1744,9 @@
         html +=
           '<div class="cmd-section-label">✦ 快捷直达</div>' +
           '<div class="cmd-quick-row">' +
-          '<button type="button" class="cmd-quick-btn" data-cmd-nav="/moments/">💬 碎碎念</button>' +
           '<button type="button" class="cmd-quick-btn" data-cmd-nav="/gallery/">🖼️ 精选画廊</button>' +
-          '<button type="button" class="cmd-quick-btn" data-cmd-nav="/about/">🎀 关于与友链</button>' +
           '<button type="button" class="cmd-quick-btn" data-cmd-nav="/archive/">📅 时间归档</button>' +
+          '<button type="button" class="cmd-quick-btn" data-cmd-nav="/tags/">🏷️ 糖果标签</button>' +
           '</div>';
         var top = topSearchKeywords(list, 8);
         if (top.length) {
@@ -2383,69 +2379,6 @@
       });
   }
 
-  /* About Me & Friends Wall (/about/) */
-  function initAbout() {
-    var bioEl = document.getElementById('about-bio');
-    var friendsGrid = document.getElementById('friends-grid');
-    if (!bioEl || !friendsGrid || bioEl.dataset.aboutInit) return;
-    bioEl.dataset.aboutInit = '1';
-
-    fetchJsonCached('/about.json', 45000)
-      .then(function (data) {
-        if (!bioEl.isConnected || !friendsGrid.isConnected) return;
-        var cfg = (data && typeof data === 'object') ? data : {};
-        var bio = String(cfg.bio || '').trim();
-        if (bio) {
-          bioEl.innerHTML = bio.split(/\n+/).map(function (line) {
-            return line.trim() ? ('<p>' + esc(line.trim()) + '</p>') : '';
-          }).join('');
-        }
-        var tagsEl = document.getElementById('about-tags');
-        if (tagsEl) {
-          var tags = Array.isArray(cfg.tags) ? cfg.tags : [];
-          tagsEl.innerHTML = tags
-            .map(function (t) { return String(t || '').trim(); })
-            .filter(Boolean)
-            .map(function (t) { return '<span class="tag-chip">#' + esc(t) + '</span>'; })
-            .join('');
-        }
-        var socEl = document.getElementById('about-socials');
-        if (socEl) {
-          var socials = (Array.isArray(cfg.socials) ? cfg.socials : []).filter(function (s) {
-            return s && s.label && isSafeFrontUrl(s.url);
-          });
-          socEl.innerHTML = socials.map(function (s) {
-            return '<a class="social-pill" href="' + esc(s.url) + '" target="_blank" rel="noopener noreferrer">✦ ' + esc(s.label) + ' ↗</a>';
-          }).join('');
-        }
-        var friends = (Array.isArray(cfg.friends) ? cfg.friends : []).filter(function (f) {
-          return f && f.name && isSafeFrontUrl(f.url);
-        });
-        var cntEl = document.getElementById('friends-count');
-        if (cntEl) cntEl.textContent = friends.length ? (friends.length + ' 位小伙伴') : '欢迎交换友链';
-        if (!friends.length) {
-          friendsGrid.innerHTML = '<div class="empty-state">友链星海等待点亮中～ 可在创作后台「🎀 关于与友链」添加小伙伴的站点 ✦</div>';
-        } else {
-          friendsGrid.innerHTML = friends.map(function (f) {
-            var av = isSafeFrontUrl(f.avatar) ? f.avatar : '/static/avatar.webp?v=3&orig=/static/avatar.jpg';
-            return (
-              '<a class="friend-card" href="' + esc(f.url) + '" target="_blank" rel="noopener noreferrer">' +
-              '<img class="friend-avatar" src="' + esc(av) + '" width="52" height="52" alt="' + esc(f.name) + '" loading="lazy" decoding="async">' +
-              '<div class="friend-info">' +
-              '<p class="friend-name">' + esc(f.name) + '</p>' +
-              '<p class="friend-desc">' + esc(f.desc || f.url) + '</p>' +
-              '</div></a>'
-            );
-          }).join('');
-          observeRevealNodes(friendsGrid.querySelectorAll('.friend-card'), true);
-        }
-        scheduleMetrics();
-      })
-      .catch(function () {
-        if (friendsGrid.isConnected) friendsGrid.innerHTML = '<div class="empty-state">暂时未能读取关于与友链信息～</div>';
-      });
-  }
-
   /* PJAX Continuous Mini BGM Player (mounted outside #pjax-stage; never auto-plays!) */
   var bgm = { el: null, audio: null, list: [], idx: 0, loopOne: false, playing: false, inited: false };
 
@@ -2746,214 +2679,6 @@
     }
   }
 
-  /* Warm Human-Friendly Relative Time (keeps exact timestamp in title attribute) */
-  function formatRelativeTime(dateStr) {
-    var raw = String(dateStr || '').trim();
-    if (!raw) return '';
-    var m = raw.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/);
-    if (!m) return raw;
-    var hasTime = !!(m[4] && m[5]);
-    var dt = new Date(
-      parseInt(m[1], 10),
-      parseInt(m[2], 10) - 1,
-      parseInt(m[3], 10),
-      hasTime ? parseInt(m[4], 10) : 12,
-      hasTime ? parseInt(m[5], 10) : 0
-    );
-    if (isNaN(dt.getTime())) return raw;
-    var diffSec = Math.floor((Date.now() - dt.getTime()) / 1000);
-    if (diffSec < 0) return raw;
-    if (hasTime) {
-      if (diffSec < 60) return '刚刚';
-      if (diffSec < 3600) return Math.floor(diffSec / 60) + ' 分钟前';
-      if (diffSec < 86400) return Math.floor(diffSec / 3600) + ' 小时前';
-    }
-    var today0 = new Date(); today0.setHours(0, 0, 0, 0);
-    var target0 = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate());
-    var dayDiff = Math.round((today0.getTime() - target0.getTime()) / 86400000);
-    if (dayDiff === 0) return hasTime ? ('今天 ' + m[4] + ':' + m[5]) : '今天';
-    if (dayDiff === 1) return hasTime ? ('昨天 ' + m[4] + ':' + m[5]) : '昨天';
-    if (dayDiff > 1 && dayDiff <= 7) return dayDiff + ' 天前';
-    return raw;
-  }
-
-  /* Moments / 碎碎念 Timeline (/moments/) */
-  function formatMomentText(raw) {
-    var s = String(raw || '');
-    var re = /(https?:\/\/[^\s<>"'）)，。！？；：、\]》】]+)/gi;
-    var out = '';
-    var last = 0;
-    var m;
-    while ((m = re.exec(s)) !== null) {
-      if (m.index > last) out += esc(s.slice(last, m.index));
-      var u = m[0];
-      var trail = '';
-      while (/[.,;:!?]$/.test(u)) {
-        trail = u.slice(-1) + trail;
-        u = u.slice(0, -1);
-      }
-      if (/^https?:\/\/\S+/i.test(u)) {
-        var su = esc(u);
-        out += '<a href="' + su + '" target="_blank" rel="noopener noreferrer">' + su + '</a>' + esc(trail);
-      } else {
-        out += esc(m[0]);
-      }
-      last = re.lastIndex;
-    }
-    if (last < s.length) out += esc(s.slice(last));
-    return out.replace(/\n/g, '<br>');
-  }
-
-  function initMoments() {
-    var feed = document.getElementById('moments-feed');
-    var bar = document.getElementById('moments-filter-bar');
-    var moreWrap = document.getElementById('moments-more-wrap');
-    if (!feed || feed.dataset.momInit) return;
-    feed.dataset.momInit = '1';
-
-    var author = feed.getAttribute('data-author') || '博主';
-    var avatar = feed.getAttribute('data-avatar') || '/static/avatar.webp?v=3&orig=/static/avatar.jpg';
-    if (!isSafeFrontUrl(avatar)) avatar = '/static/avatar.webp?v=3&orig=/static/avatar.jpg';
-
-    fetchJsonCached('/moments.json', 30000)
-      .then(function (data) {
-        if (!feed.isConnected) return;
-        var all = (Array.isArray(data) ? data : []).filter(function (m) {
-          if (!m || typeof m !== 'object') return false;
-          var hasTxt = String(m.text || '').trim().length > 0;
-          var imgs = Array.isArray(m.images) ? m.images.filter(isSafeFrontUrl) : [];
-          return hasTxt || imgs.length > 0;
-        });
-        // Sort pinned moments first while preserving relative chronological order
-        all = all.filter(function (m) { return !!m.pinned; }).concat(all.filter(function (m) { return !m.pinned; }));
-
-        if (!all.length) {
-          if (bar) bar.innerHTML = '';
-          if (moreWrap) moreWrap.innerHTML = '';
-          feed.innerHTML = '<div class="empty-state">碎碎念还是空的～ 博主可以在创作后台「💬 碎碎念」随手发第一条动态 ✦</div>';
-          scheduleMetrics();
-          return;
-        }
-
-        var activeMood = '';
-        var limit = 15;
-        var moodCounts = {};
-        all.forEach(function (m) {
-          var md = String(m.mood || '').trim();
-          if (md) moodCounts[md] = (moodCounts[md] || 0) + 1;
-        });
-        var moods = Object.keys(moodCounts);
-
-        function renderBar() {
-          if (!bar) return;
-          if (!moods.length) { bar.innerHTML = ''; return; }
-          if (!bar.dataset.momBarBuilt) {
-            bar.dataset.momBarBuilt = '1';
-            var html = '<button type="button" class="cat-pill' + (!activeMood ? ' is-active' : '') + '" data-mom-mood="">✦ 全部 <span class="cat-pill-cnt">' + all.length + '</span></button>';
-            moods.forEach(function (md) {
-              html += '<button type="button" class="cat-pill' + (activeMood === md ? ' is-active' : '') + '" data-mom-mood="' + esc(md) + '">' + esc(md) + ' <span class="cat-pill-cnt">' + moodCounts[md] + '</span></button>';
-            });
-            bar.innerHTML = html;
-            bar.querySelectorAll('[data-mom-mood]').forEach(function (btn) {
-              btn.addEventListener('click', function () {
-                var nextMood = btn.getAttribute('data-mom-mood') || '';
-                if (nextMood === activeMood) return;
-                activeMood = nextMood;
-                limit = 15;
-                renderBar();
-                renderFeed();
-              });
-            });
-            syncCatBarFade();
-            syncCatSlider(bar, true);
-            return;
-          }
-          bar.querySelectorAll('[data-mom-mood]').forEach(function (btn) {
-            btn.classList.toggle('is-active', (btn.getAttribute('data-mom-mood') || '') === activeMood);
-          });
-          syncCatSlider(bar, false);
-        }
-
-        function renderFeed() {
-          var filtered = activeMood
-            ? all.filter(function (m) { return String(m.mood || '').trim() === activeMood; })
-            : all;
-          var shown = filtered.slice(0, limit);
-          feed.innerHTML = shown.map(function (m, idx) {
-            var imgs = (Array.isArray(m.images) ? m.images : []).filter(isSafeFrontUrl).slice(0, 9);
-            var gridCls = imgs.length === 1 ? 'photos-1' : ((imgs.length === 2 || imgs.length === 4) ? 'photos-2' : 'photos-3');
-            var photosHtml = imgs.length
-              ? '<div class="moment-photos ' + gridCls + '">' + imgs.map(function (u, pi) {
-                  return '<button type="button" class="moment-photo-item" data-midx="' + idx + '" data-pidx="' + pi + '" aria-label="放大查看图片">' +
-                    '<img class="moment-photo-img" src="' + esc(u) + '" alt="" loading="lazy" decoding="async">' +
-                    '</button>';
-                }).join('') + '</div>'
-              : '';
-            var pinHtml = m.pinned ? '<span class="pin-badge">📌 置顶</span>' : '';
-            var moodHtml = m.mood ? '<span class="moment-mood">' + esc(m.mood) + '</span>' : '';
-            var txtHtml = String(m.text || '').trim() ? '<p class="moment-text">' + formatMomentText(m.text) + '</p>' : '';
-            return (
-              '<article class="moment-card">' +
-                '<div class="moment-head">' +
-                  '<img class="moment-avatar" src="' + esc(avatar) + '" width="42" height="42" alt="' + esc(author) + '" loading="lazy" decoding="async">' +
-                  '<div class="moment-meta">' +
-                    '<div class="moment-author-row">' +
-                      '<span class="moment-author">' + esc(author) + '</span>' +
-                      pinHtml + moodHtml +
-                    '</div>' +
-                    '<div class="moment-time" title="' + esc(m.date || '') + '">' + esc(formatRelativeTime(m.date || '')) + '</div>' +
-                  '</div>' +
-                '</div>' +
-                txtHtml + photosHtml +
-              '</article>'
-            );
-          }).join('');
-
-          feed.querySelectorAll('.moment-photo-item').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-              var mi = parseInt(btn.getAttribute('data-midx') || '0', 10);
-              var pi = parseInt(btn.getAttribute('data-pidx') || '0', 10);
-              var m = shown[mi];
-              if (!m) return;
-              var imgs = (Array.isArray(m.images) ? m.images : []).filter(isSafeFrontUrl).slice(0, 9);
-              var lbItems = imgs.map(function (u) {
-                return { src: u, orig: extractOrigUrl(u), alt: (m.mood ? m.mood + ' · ' : '') + (m.date || '') };
-              });
-              openLightbox(lbItems, pi);
-            });
-          });
-          feed.querySelectorAll('.moment-photo-img').forEach(function (im) {
-            if (im.complete && im.naturalWidth > 0) return;
-            im.classList.add('img-fade');
-            var done = function () { im.classList.add('is-loaded'); scheduleMetrics(); };
-            im.addEventListener('load', done, { once: true });
-            im.addEventListener('error', done, { once: true });
-          });
-          finishRevealNode(feed);
-          observeRevealNodes(feed.querySelectorAll('.moment-card'), true);
-
-          if (moreWrap) {
-            if (filtered.length > limit) {
-              moreWrap.innerHTML = '<button type="button" class="moments-more-btn">展开更多碎碎念（还有 ' + (filtered.length - limit) + ' 条）</button>';
-              moreWrap.querySelector('button').addEventListener('click', function () {
-                limit += 15;
-                renderFeed();
-              });
-            } else {
-              moreWrap.innerHTML = '';
-            }
-          }
-          scheduleMetrics();
-        }
-
-        renderBar();
-        renderFeed();
-      })
-      .catch(function () {
-        if (feed.isConnected) feed.innerHTML = '<div class="empty-state">碎碎念加载失败，请稍后刷新重试～</div>';
-      });
-  }
-
   function hydrateCardStats() {
     var statSlots = Array.prototype.slice.call(document.querySelectorAll('[data-card-stats]'));
     if (statSlots.some(function (el) { return !el.dataset.statsDone; })) {
@@ -2979,38 +2704,8 @@
     }
   }
 
-  /* Homepage Latest Moment Ticker & Lightweight Card View/Like Badges */
+  /* Lightweight Card View/Like Badges */
   function initHomeEnhancements() {
-    var momBar = document.getElementById('home-moment-bar');
-    if (momBar && !momBar.dataset.momBarInit) {
-      momBar.dataset.momBarInit = '1';
-      fetchJsonCached('/moments.json', 30000)
-        .then(function (data) {
-          if (!momBar.isConnected) return;
-          var list = (Array.isArray(data) ? data : []).filter(function (m) {
-            if (!m || typeof m !== 'object') return false;
-            var imgs = Array.isArray(m.images) ? m.images.filter(isSafeFrontUrl) : [];
-            return String(m.text || '').trim().length > 0 || imgs.length > 0;
-          });
-          if (!list.length) return;
-          var top = list.find(function (m) { return !!m.pinned; }) || list[0];
-          var txt = String(top.text || '').replace(/\s+/g, ' ').trim();
-          var imgsCnt = Array.isArray(top.images) ? top.images.filter(isSafeFrontUrl).length : 0;
-          if (!txt && imgsCnt) txt = '分享了 ' + imgsCnt + ' 张图片';
-          else if (imgsCnt) txt = txt + ' [' + imgsCnt + ' 图]';
-          var rel = formatRelativeTime(top.date || '');
-          momBar.innerHTML =
-            '<a class="home-moment-link" href="/moments/">' +
-              '<span class="home-moment-badge">💬 ' + esc(top.mood || '最新碎碎念') + '</span>' +
-              '<span class="home-moment-text">' + esc(txt) + '</span>' +
-              (rel ? '<span class="home-moment-time" title="' + esc(top.date || '') + '">' + esc(rel) + '</span>' : '') +
-              '<span class="home-moment-go">全部动态 →</span>' +
-            '</a>';
-          momBar.classList.remove('hidden');
-          scheduleMetrics();
-        })
-        .catch(function () {});
-    }
     hydrateCardStats();
   }
 
@@ -3236,8 +2931,6 @@
     initArchiveYears();
     initComments();
     initGallery();
-    initAbout();
-    initMoments();
     initLightbox();
     bindAvatarBoing();
     initSearch();

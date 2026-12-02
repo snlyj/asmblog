@@ -8,7 +8,7 @@
 .globl g_render_inner
 g_render_inner:     .skip 196608    # 192 KiB inner template buffer
 .globl g_render_page
-g_render_page:      .skip 262144    # 256 KiB full page / RSS / Sitemap / JSON buffer
+g_render_page:      .skip 262144    # 256 KiB full page / Sitemap / JSON buffer
 render_tags_buf:    .skip 4096      # tag chips HTML buffer
 render_q_buf:       .skip 512       # decoded query or tag param
 render_num_bufs:    .skip 256       # numeric string slots (8 * 32 bytes)
@@ -158,10 +158,6 @@ tpl_search:      .ascii "search"
 .equ tpl_search_len, . - tpl_search
 tpl_gallery:     .ascii "gallery"
 .equ tpl_gallery_len, . - tpl_gallery
-tpl_about:       .ascii "about"
-.equ tpl_about_len, . - tpl_about
-tpl_moments:     .ascii "moments"
-.equ tpl_moments_len, . - tpl_moments
 tpl_404:         .ascii "404"
 .equ tpl_404_len, . - tpl_404
 
@@ -175,24 +171,13 @@ s_search_title:  .ascii "搜索"
 .equ s_search_title_len, . - s_search_title
 s_gallery_title: .ascii "精选画廊"
 .equ s_gallery_title_len, . - s_gallery_title
-s_about_title:   .ascii "关于与友链"
-.equ s_about_title_len, . - s_about_title
-s_moments_title: .ascii "碎碎念"
-.equ s_moments_title_len, . - s_moments_title
 s_404_title:     .ascii "404 Not Found"
 .equ s_404_title_len, . - s_404_title
 p_gallery_json:  .asciz "content/gallery.json"
-p_about_json:    .asciz "content/about.json"
 p_bgm_json:      .asciz "content/bgm.json"
-p_moments_json:  .asciz "content/moments.json"
 s_og_gallery:    .ascii "/gallery/"
 .equ s_og_gallery_len, . - s_og_gallery
-s_og_about:      .ascii "/about/"
-.equ s_og_about_len, . - s_og_about
-s_og_moments:    .ascii "/moments/"
-.equ s_og_moments_len, . - s_og_moments
 j_empty_arr:     .ascii "[]"
-j_empty_obj:     .ascii "{}"
 s_page_pre:      .ascii "/page/"
 .equ s_page_pre_len, . - s_page_pre
 s_slash:         .ascii "/"
@@ -205,32 +190,6 @@ tag_chip_2:      .ascii "/\">#"
 tag_chip_3:      .ascii "</a>"
 .equ tag_chip_3_len, . - tag_chip_3
 
-# RSS 2.0 fragments
-rss_head_1:      .ascii "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<rss version=\"2.0\"><channel>\n<title>"
-.equ rss_head_1_len, . - rss_head_1
-rss_head_2:      .ascii "</title>\n<link>"
-.equ rss_head_2_len, . - rss_head_2
-rss_head_3:      .ascii "</link>\n<description>"
-.equ rss_head_3_len, . - rss_head_3
-rss_head_4:      .ascii "</description>\n<generator>AsmBlog x86-64 Static Blog</generator>\n"
-.equ rss_head_4_len, . - rss_head_4
-rss_item_1:      .ascii "<item><title>"
-.equ rss_item_1_len, . - rss_item_1
-rss_item_2:      .ascii "</title><link>"
-.equ rss_item_2_len, . - rss_item_2
-rss_item_3:      .ascii "/post/"
-.equ rss_item_3_len, . - rss_item_3
-rss_item_4:      .ascii "/</link><guid>"
-.equ rss_item_4_len, . - rss_item_4
-rss_item_5:      .ascii "/</guid><pubDate>"
-.equ rss_item_5_len, . - rss_item_5
-rss_item_6:      .ascii "</pubDate><description>"
-.equ rss_item_6_len, . - rss_item_6
-rss_item_7:      .ascii "</description></item>\n"
-.equ rss_item_7_len, . - rss_item_7
-rss_foot:        .ascii "</channel></rss>\n"
-.equ rss_foot_len, . - rss_foot
-
 # Sitemap XML fragments
 sm_head:         .ascii "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n"
 .equ sm_head_len, . - sm_head
@@ -238,6 +197,8 @@ sm_u1:           .ascii "<url><loc>"
 .equ sm_u1_len, . - sm_u1
 sm_u2:           .ascii "</loc></url>\n"
 .equ sm_u2_len, . - sm_u2
+sm_post_pre:     .ascii "/post/"
+.equ sm_post_pre_len, . - sm_post_pre
 sm_u_lm:         .ascii "/</loc><lastmod>"
 .equ sm_u_lm_len, . - sm_u_lm
 sm_u_end:        .ascii "</lastmod></url>\n"
@@ -1524,74 +1485,6 @@ render_search_index_json:
     pop rbx
     ret
 
-# render_rss_xml() -> rax=ptr, rdx=len
-.globl render_rss_xml
-render_rss_xml:
-    push rbx
-    push r12
-    sub rsp, 32
-    mov rdi, rsp; lea rsi, [rip + g_render_page]; mov edx, 262143; call sb_init
-
-    mov rdi, rsp; lea rsi, [rip + rss_head_1]; mov edx, rss_head_1_len; call sb_mem
-    mov rdi, rsp; lea rsi, [rip + g_cfg_site_name]; mov rdx, [rip + g_cfg_site_name_len]; call sb_esc_html
-    mov rdi, rsp; lea rsi, [rip + rss_head_2]; mov edx, rss_head_2_len; call sb_mem
-    mov rdi, rsp; lea rsi, [rip + g_cfg_site_url]; mov rdx, [rip + g_cfg_site_url_len]; call sb_esc_html
-    mov rdi, rsp; lea rsi, [rip + rss_head_3]; mov edx, rss_head_3_len; call sb_mem
-    mov rdi, rsp; lea rsi, [rip + g_cfg_subtitle]; mov rdx, [rip + g_cfg_subtitle_len]; call sb_esc_html
-    mov rdi, rsp; lea rsi, [rip + rss_head_4]; mov edx, rss_head_4_len; call sb_mem
-
-    xor ebx, ebx
-    xor r12d, r12d
-.Lrr_loop:
-    cmp rbx, [rip + g_post_count]
-    jae .Lrr_end
-    cmp r12, 20
-    jae .Lrr_end
-    lea r8, [rip + g_post_ptrs]
-    mov r9, [r8 + rbx*8]
-    cmp qword ptr [r9 + POST_DRAFT], 0
-    jne .Lrr_next
-    push r9
-    lea rdi, [rsp + 8]; lea rsi, [rip + rss_item_1]; mov edx, rss_item_1_len; call sb_mem
-    mov r9, [rsp]
-    lea rdi, [rsp + 8]; mov rsi, [r9 + POST_TITLE_PTR]; mov rdx, [r9 + POST_TITLE_LEN]; call sb_esc_html
-    lea rdi, [rsp + 8]; lea rsi, [rip + rss_item_2]; mov edx, rss_item_2_len; call sb_mem
-    lea rdi, [rsp + 8]; lea rsi, [rip + g_cfg_site_url]; mov rdx, [rip + g_cfg_site_url_len]; call sb_esc_html
-    lea rdi, [rsp + 8]; lea rsi, [rip + rss_item_3]; mov edx, rss_item_3_len; call sb_mem
-    mov r9, [rsp]
-    lea rdi, [rsp + 8]; mov rsi, [r9 + POST_SLUG_PTR]; mov rdx, [r9 + POST_SLUG_LEN]; call sb_esc_html
-    lea rdi, [rsp + 8]; lea rsi, [rip + rss_item_4]; mov edx, rss_item_4_len; call sb_mem
-    lea rdi, [rsp + 8]; lea rsi, [rip + g_cfg_site_url]; mov rdx, [rip + g_cfg_site_url_len]; call sb_esc_html
-    lea rdi, [rsp + 8]; lea rsi, [rip + rss_item_3]; mov edx, rss_item_3_len; call sb_mem
-    mov r9, [rsp]
-    lea rdi, [rsp + 8]; mov rsi, [r9 + POST_SLUG_PTR]; mov rdx, [r9 + POST_SLUG_LEN]; call sb_esc_html
-    lea rdi, [rsp + 8]; lea rsi, [rip + rss_item_5]; mov edx, rss_item_5_len; call sb_mem
-    mov r9, [rsp]
-    lea rdi, [rsp + 8]; mov rsi, [r9 + POST_DATE_PTR]; mov rdx, [r9 + POST_DATE_LEN]; call sb_esc_html
-    lea rdi, [rsp + 8]; lea rsi, [rip + rss_item_6]; mov edx, rss_item_6_len; call sb_mem
-    mov r9, [rsp]
-    cmp qword ptr [r9 + POST_PASS_LEN], 64
-    je .Lrr_lock_desc
-    lea rdi, [rsp + 8]; mov rsi, [r9 + POST_SUMMARY_PTR]; mov rdx, [r9 + POST_SUMMARY_LEN]; call sb_esc_html
-    jmp .Lrr_desc_done
-.Lrr_lock_desc:
-    lea rdi, [rsp + 8]; lea rsi, [rip + s_locked_sum]; mov edx, s_locked_sum_len; call sb_esc_html
-.Lrr_desc_done:
-    lea rdi, [rsp + 8]; lea rsi, [rip + rss_item_7]; mov edx, rss_item_7_len; call sb_mem
-    pop r9
-    inc r12
-.Lrr_next:
-    inc rbx
-    jmp .Lrr_loop
-.Lrr_end:
-    mov rdi, rsp; lea rsi, [rip + rss_foot]; mov edx, rss_foot_len; call sb_mem
-    lea rax, [rip + g_render_page]
-    mov rdx, [rsp + SB_LEN]
-    add rsp, 32
-    pop r12
-    pop rbx
-    ret
-
 # render_sitemap_xml() -> rax=ptr, rdx=len
 .globl render_sitemap_xml
 render_sitemap_xml:
@@ -1603,18 +1496,10 @@ render_sitemap_xml:
     mov rdi, rsp; lea rsi, [rip + g_cfg_site_url]; mov rdx, [rip + g_cfg_site_url_len]; call sb_esc_html
     mov rdi, rsp; lea rsi, [rip + s_slash]; mov edx, 1; call sb_mem
     mov rdi, rsp; lea rsi, [rip + sm_u2]; mov edx, sm_u2_len; call sb_mem
-    # Also include curated /gallery/ and /about/ pages in sitemap
+    # Also include curated /gallery/ page in sitemap
     mov rdi, rsp; lea rsi, [rip + sm_u1]; mov edx, sm_u1_len; call sb_mem
     mov rdi, rsp; lea rsi, [rip + g_cfg_site_url]; mov rdx, [rip + g_cfg_site_url_len]; call sb_esc_html
     mov rdi, rsp; lea rsi, [rip + s_og_gallery]; mov edx, s_og_gallery_len; call sb_mem
-    mov rdi, rsp; lea rsi, [rip + sm_u2]; mov edx, sm_u2_len; call sb_mem
-    mov rdi, rsp; lea rsi, [rip + sm_u1]; mov edx, sm_u1_len; call sb_mem
-    mov rdi, rsp; lea rsi, [rip + g_cfg_site_url]; mov rdx, [rip + g_cfg_site_url_len]; call sb_esc_html
-    mov rdi, rsp; lea rsi, [rip + s_og_about]; mov edx, s_og_about_len; call sb_mem
-    mov rdi, rsp; lea rsi, [rip + sm_u2]; mov edx, sm_u2_len; call sb_mem
-    mov rdi, rsp; lea rsi, [rip + sm_u1]; mov edx, sm_u1_len; call sb_mem
-    mov rdi, rsp; lea rsi, [rip + g_cfg_site_url]; mov rdx, [rip + g_cfg_site_url_len]; call sb_esc_html
-    mov rdi, rsp; lea rsi, [rip + s_og_moments]; mov edx, s_og_moments_len; call sb_mem
     mov rdi, rsp; lea rsi, [rip + sm_u2]; mov edx, sm_u2_len; call sb_mem
 
     xor ebx, ebx
@@ -1628,7 +1513,7 @@ render_sitemap_xml:
     push r9
     lea rdi, [rsp + 8]; lea rsi, [rip + sm_u1]; mov edx, sm_u1_len; call sb_mem
     lea rdi, [rsp + 8]; lea rsi, [rip + g_cfg_site_url]; mov rdx, [rip + g_cfg_site_url_len]; call sb_esc_html
-    lea rdi, [rsp + 8]; lea rsi, [rip + rss_item_3]; mov edx, rss_item_3_len; call sb_mem
+    lea rdi, [rsp + 8]; lea rsi, [rip + sm_post_pre]; mov edx, sm_post_pre_len; call sb_mem
     mov r9, [rsp]
     lea rdi, [rsp + 8]; mov rsi, [r9 + POST_SLUG_PTR]; mov rdx, [r9 + POST_SLUG_LEN]; call sb_esc_html
     lea rdi, [rsp + 8]; lea rsi, [rip + sm_u_lm]; mov edx, sm_u_lm_len; call sb_mem
@@ -1919,47 +1804,11 @@ render_gallery_page:
     lea r8,  [rip + tpl_gallery];     mov r9d, tpl_gallery_len
     jmp render_simple_page
 
-.globl render_about_page
-render_about_page:
-    lea rdi, [rip + s_about_title]; mov esi, s_about_title_len
-    lea rdx, [rip + s_og_about];    mov ecx, s_og_about_len
-    lea r8,  [rip + tpl_about];     mov r9d, tpl_about_len
-    jmp render_simple_page
-
-.globl render_moments_page
-render_moments_page:
-    lea rdi, [rip + s_moments_title]; mov esi, s_moments_title_len
-    lea rdx, [rip + s_og_moments];    mov ecx, s_og_moments_len
-    lea r8,  [rip + tpl_moments];     mov r9d, tpl_moments_len
-    jmp render_simple_page
-
 .globl handle_gallery
 handle_gallery:
     push r12
     mov r12, rdi
     call render_gallery_page
-    mov rdi, r12
-    mov rsi, rax
-    call send_html_200
-    pop r12
-    ret
-
-.globl handle_about
-handle_about:
-    push r12
-    mov r12, rdi
-    call render_about_page
-    mov rdi, r12
-    mov rsi, rax
-    call send_html_200
-    pop r12
-    ret
-
-.globl handle_moments
-handle_moments:
-    push r12
-    mov r12, rdi
-    call render_moments_page
     mov rdi, r12
     mov rsi, rax
     call send_html_200
@@ -2005,38 +1854,12 @@ handle_gallery_json:
     mov ecx, 2
     jmp serve_content_json
 
-.globl handle_about_json
-handle_about_json:
-    lea rsi, [rip + p_about_json]
-    lea rdx, [rip + j_empty_obj]
-    mov ecx, 2
-    jmp serve_content_json
-
 .globl handle_bgm_json
 handle_bgm_json:
     lea rsi, [rip + p_bgm_json]
     lea rdx, [rip + j_empty_arr]
     mov ecx, 2
     jmp serve_content_json
-
-.globl handle_moments_json
-handle_moments_json:
-    lea rsi, [rip + p_moments_json]
-    lea rdx, [rip + j_empty_arr]
-    mov ecx, 2
-    jmp serve_content_json
-
-.globl handle_rss
-handle_rss:
-    push r12
-    mov r12, rdi
-    call render_rss_xml
-    mov rdi, r12
-    mov rsi, rax
-    lea rcx, [rip + ct_rss]
-    call send_200_ct
-    pop r12
-    ret
 
 .globl handle_sitemap
 handle_sitemap:

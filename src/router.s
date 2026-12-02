@@ -22,18 +22,10 @@ pat_search:        .ascii "/search"
 .equ pat_search_len, . - pat_search
 pat_gallery:       .ascii "/gallery"
 .equ pat_gallery_len, . - pat_gallery
-pat_about:         .ascii "/about"
-.equ pat_about_len, . - pat_about
-pat_moments:       .ascii "/moments"
-.equ pat_moments_len, . - pat_moments
 pat_gallery_json:  .ascii "/gallery.json"
 .equ pat_gallery_json_len, . - pat_gallery_json
-pat_about_json:    .ascii "/about.json"
-.equ pat_about_json_len, . - pat_about_json
 pat_bgm_json:      .ascii "/bgm.json"
 .equ pat_bgm_json_len, . - pat_bgm_json
-pat_moments_json:  .ascii "/moments.json"
-.equ pat_moments_json_len, . - pat_moments_json
 pat_stats_all:     .ascii "/api/stats"
 .equ pat_stats_all_len, . - pat_stats_all
 pat_stats_view:    .ascii "/api/stats/view"
@@ -46,8 +38,6 @@ pat_post_unlock:   .ascii "/api/post/unlock"
 .equ pat_post_unlock_len, . - pat_post_unlock
 pat_search_idx:    .ascii "/search-index.json"
 .equ pat_search_idx_len, . - pat_search_idx
-pat_rss:           .ascii "/rss.xml"
-.equ pat_rss_len, . - pat_rss
 pat_sitemap:       .ascii "/sitemap.xml"
 .equ pat_sitemap_len, . - pat_sitemap
 pat_healthz:       .ascii "/healthz"
@@ -82,16 +72,12 @@ pat_st_settings:   .ascii "/api/studio/settings"
 .equ pat_st_settings_len, . - pat_st_settings
 pat_st_gallery:    .ascii "/api/studio/gallery"
 .equ pat_st_gallery_len, . - pat_st_gallery
-pat_st_about:      .ascii "/api/studio/about"
-.equ pat_st_about_len, . - pat_st_about
 pat_st_bgm:        .ascii "/api/studio/bgm"
 .equ pat_st_bgm_len, . - pat_st_bgm
 pat_st_media:      .ascii "/api/studio/media"
 .equ pat_st_media_len, . - pat_st_media
 pat_st_media_del:  .ascii "/api/studio/media/delete"
 .equ pat_st_media_del_len, . - pat_st_media_del
-pat_st_moments:    .ascii "/api/studio/moments"
-.equ pat_st_moments_len, . - pat_st_moments
 pat_st_backup:     .ascii "/api/studio/backup"
 .equ pat_st_backup_len, . - pat_st_backup
 
@@ -106,19 +92,14 @@ route_table:
     .quad METH_GET,    pat_category,    pat_category_len,    handle_category,           0
     .quad METH_GET,    pat_search,      pat_search_len,      handle_search,             0
     .quad METH_GET,    pat_gallery,     pat_gallery_len,     handle_gallery,            0
-    .quad METH_GET,    pat_about,       pat_about_len,       handle_about,              0
-    .quad METH_GET,    pat_moments,     pat_moments_len,     handle_moments,            0
     .quad METH_GET,    pat_gallery_json, pat_gallery_json_len, handle_gallery_json,     0
-    .quad METH_GET,    pat_about_json,  pat_about_json_len,  handle_about_json,         0
     .quad METH_GET,    pat_bgm_json,    pat_bgm_json_len,    handle_bgm_json,           0
-    .quad METH_GET,    pat_moments_json, pat_moments_json_len, handle_moments_json,     0
     .quad METH_GET,    pat_stats_all,   pat_stats_all_len,   handle_stats_all,          0
     .quad METH_POST,   pat_stats_view,  pat_stats_view_len,  handle_stats_view,         0
     .quad METH_POST,   pat_stats_like,  pat_stats_like_len,  handle_stats_like,         0
     .quad METH_GET,    pat_stats_one,   pat_stats_one_len,   handle_stats_one,          0
     .quad METH_POST,   pat_post_unlock, pat_post_unlock_len, handle_post_unlock,        0
     .quad METH_GET,    pat_search_idx,  pat_search_idx_len,  handle_search_index,       0
-    .quad METH_GET,    pat_rss,         pat_rss_len,         handle_rss,                0
     .quad METH_GET,    pat_sitemap,     pat_sitemap_len,     handle_sitemap,            0
     .quad METH_GET,    pat_healthz,     pat_healthz_len,     handle_healthz,            0
     .quad METH_GET,    pat_static,      pat_static_len,      handle_static,             0
@@ -139,11 +120,9 @@ route_table:
     .quad METH_GET,    pat_st_settings, pat_st_settings_len, handle_studio_settings_get, 0
     .quad METH_POST,   pat_st_settings, pat_st_settings_len, handle_studio_settings_save, 0
     .quad METH_POST,   pat_st_gallery,  pat_st_gallery_len,  handle_studio_gallery_save, 0
-    .quad METH_POST,   pat_st_about,    pat_st_about_len,    handle_studio_about_save,   0
     .quad METH_POST,   pat_st_bgm,      pat_st_bgm_len,      handle_studio_bgm_save,     0
     .quad METH_GET,    pat_st_media,    pat_st_media_len,    handle_studio_media_list,   0
     .quad METH_POST,   pat_st_media_del, pat_st_media_del_len, handle_studio_media_del,  0
-    .quad METH_POST,   pat_st_moments,  pat_st_moments_len,  handle_studio_moments_save, 0
     .quad METH_GET,    pat_st_backup,   pat_st_backup_len,   handle_studio_backup,      0
     .quad 0, 0, 0, 0, 0
 
