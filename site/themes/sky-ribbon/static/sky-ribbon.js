@@ -419,11 +419,6 @@
         Math.max(y, window.innerHeight - y)
       );
 
-      if (activeViewTransition) {
-        try { activeViewTransition.skipTransition(); } catch (_) {}
-        activeViewTransition = null;
-      }
-      root.classList.remove('vt-post-morph');
       root.classList.add('theme-ripple');
       var vt = document.startViewTransition(function () {
         applyTheme(next);
@@ -1026,8 +1021,16 @@
   var scrollIO = null;
 
   function finishRevealNode(el) {
-    el.classList.remove('sr-ready', 'sr-in', 'is-anim-in');
+    el.classList.remove('sr-ready', 'sr-in', 'is-anim-in', 'is-article-enter');
     el.style.animationDelay = '';
+  }
+
+  function triggerArticleEnter(el) {
+    if (!el || !el.isConnected) return;
+    el.classList.add('is-article-enter');
+    setTimeout(function () {
+      if (el.isConnected) el.classList.remove('is-article-enter');
+    }, 840);
   }
 
   function triggerRevealNode(el, delayMs, cls) {
@@ -1041,7 +1044,7 @@
       finishRevealNode(el);
     };
     el.addEventListener('animationend', cleanup, { once: true });
-    setTimeout(cleanup, delayMs + 720);
+    setTimeout(cleanup, delayMs + 760);
   }
 
   function ensureScrollIO() {
@@ -1076,10 +1079,13 @@
         // Already scrolled past above viewport: keep instantly visible without shifting stagger budget
         continue;
       } else if (rect.top < vh * 0.96) {
-        // Never hide Hero card on cold load (preserves instant LCP!)
-        if (animateVisible && !el.classList.contains('hero-card')) {
-          triggerRevealNode(el, Math.min(visIdx * 38, 152), 'is-anim-in');
-          visIdx++;
+        if (animateVisible) {
+          if (el.classList.contains('article-card')) {
+            triggerArticleEnter(el);
+          } else {
+            triggerRevealNode(el, Math.min(visIdx * 48, 220), 'is-anim-in');
+            visIdx++;
+          }
         }
       } else if (io) {
         el.classList.add('sr-ready');
@@ -3015,20 +3021,7 @@
     }
   }
 
-  var activeViewTransition = null;
-
-  function canCoverMorph(el, urlObj, restoreY) {
-    if (typeof document.startViewTransition !== 'function') return false;
-    if (reducedMotion || root.getAttribute('data-fx') === 'off') return false;
-    if (root.classList.contains('theme-ripple')) return false;
-    if (typeof restoreY === 'number') return false;
-    if (!urlObj || urlObj.hash || urlObj.pathname.indexOf('/post/') !== 0) return false;
-    if (!el || !el.isConnected || !el.complete || !el.naturalWidth) return false;
-    var r = el.getBoundingClientRect();
-    return r.width > 40 && r.bottom > 0 && r.top < (window.innerHeight || 800);
-  }
-
-  function smoothNavigate(urlObj, push, restoreY, sourceCoverEl) {
+  function smoothNavigate(urlObj, push, restoreY, clickedCardEl) {
     closeLightbox();
     closeTocSheet();
     closeCmdSearch();
@@ -3043,6 +3036,7 @@
         isNavigating = false;
         finishLoader();
         stage.classList.remove('is-leaving');
+        stage.querySelectorAll('.is-opening').forEach(function (el) { el.classList.remove('is-opening'); });
         updateNavState(window.location.pathname);
       }
       if (typeof restoreY === 'number') {
@@ -3056,12 +3050,6 @@
       return;
     }
 
-    if (activeViewTransition) {
-      try { activeViewTransition.skipTransition(); } catch (_) {}
-      activeViewTransition = null;
-      root.classList.remove('vt-post-morph');
-    }
-
     saveCurrentScroll(!!push);
     if (activeResumeSlug) saveReadPosNow(activeResumeSlug);
     hideResumePill();
@@ -3071,11 +3059,13 @@
 
     var cached = prefetchCache.get(urlObj.href);
     var isWarm = !!(cached && cached.ready && (Date.now() - cached.ts) < PREFETCH_TTL);
-    if (!isWarm) startLoader(65);
+    if (!isWarm) startLoader(160);
     else clearTimeout(loaderDelayTimer);
 
-    var tryMorph = canCoverMorph(sourceCoverEl, urlObj, restoreY);
-    var leaveMs = (reducedMotion || tryMorph) ? 0 : (isWarm ? 50 : 75);
+    var leaveMs = reducedMotion ? 0 : 165;
+    if (leaveMs > 0 && clickedCardEl && clickedCardEl.isConnected) {
+      clickedCardEl.classList.add('is-opening');
+    }
     var leaveWait = leaveMs > 0
       ? new Promise(function (resolve) {
           stage.classList.add('is-leaving');
@@ -3094,52 +3084,20 @@
           return;
         }
 
-        function commitDom(animateStage) {
-          stage.innerHTML = nextStage.innerHTML;
-          document.title = doc.title || document.title;
-          if (push) history.pushState({ url: urlObj.href, scrollY: 0 }, '', urlObj.href);
-          currentUrlKey = urlObj.pathname + urlObj.search;
+        stage.innerHTML = nextStage.innerHTML;
+        document.title = doc.title || document.title;
+        if (push) history.pushState({ url: urlObj.href, scrollY: 0 }, '', urlObj.href);
+        currentUrlKey = urlObj.pathname + urlObj.search;
 
-          if (typeof restoreY === 'number' && restoreY > 0) {
-            window.scrollTo(0, restoreY);
-          } else {
-            window.scrollTo(0, 0);
-          }
-
-          finishLoader();
-          isNavigating = false;
-          hydratePage(animateStage, false);
+        if (typeof restoreY === 'number' && restoreY > 0) {
+          window.scrollTo(0, restoreY);
+        } else {
+          window.scrollTo(0, 0);
         }
 
-        var hasDestCover = !!nextStage.querySelector('.article-cover');
-        if (tryMorph && hasDestCover && sourceCoverEl.isConnected && !root.classList.contains('theme-ripple')) {
-          var destCoverEl = null;
-          try {
-            sourceCoverEl.style.viewTransitionName = 'post-hero-cover';
-            root.classList.add('vt-post-morph');
-            var vt = document.startViewTransition(function () {
-              sourceCoverEl.style.viewTransitionName = '';
-              commitDom(false);
-              destCoverEl = stage.querySelector('.article-cover');
-              if (destCoverEl) destCoverEl.style.viewTransitionName = 'post-hero-cover';
-            });
-            activeViewTransition = vt;
-            vt.finished.finally(function () {
-              if (sourceCoverEl) sourceCoverEl.style.viewTransitionName = '';
-              if (destCoverEl) destCoverEl.style.viewTransitionName = '';
-              if (activeViewTransition === vt) {
-                root.classList.remove('vt-post-morph');
-                activeViewTransition = null;
-              }
-            });
-            return;
-          } catch (_) {
-            sourceCoverEl.style.viewTransitionName = '';
-            root.classList.remove('vt-post-morph');
-          }
-        }
-
-        commitDom(true);
+        finishLoader();
+        isNavigating = false;
+        hydratePage(true, false);
 
         if (reducedMotion) {
           stage.classList.remove('is-leaving');
@@ -3174,12 +3132,11 @@
     if (a) {
       if (!isInternalPageLink(a)) return;
       var urlObj = new URL(a.href, window.location.origin);
-      var cardFromLink = a.closest('.post-card.has-cover');
-      var srcCover = (cardFromLink && urlObj.pathname.indexOf('/post/') === 0)
-        ? cardFromLink.querySelector('.post-cover')
-        : null;
+      var clickedCard = (a.classList.contains('tag-chip') || a.classList.contains('cat-badge'))
+        ? null
+        : a.closest('.post-card, .related-item, .post-nav-card, .archive-card');
       e.preventDefault();
-      smoothNavigate(urlObj, true, undefined, srcCover);
+      smoothNavigate(urlObj, true, undefined, clickedCard);
       return;
     }
     // Whole-card tap on .post-card (ignores buttons or active text selection)
@@ -3191,8 +3148,7 @@
       var titleLink = card.querySelector('.post-card-title a');
       if (titleLink && isInternalPageLink(titleLink)) {
         e.preventDefault();
-        var coverImg = card.classList.contains('has-cover') ? card.querySelector('.post-cover') : null;
-        smoothNavigate(new URL(titleLink.href, window.location.origin), true, undefined, coverImg);
+        smoothNavigate(new URL(titleLink.href, window.location.origin), true, undefined, card);
       }
     }
   });

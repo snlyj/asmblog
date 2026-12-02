@@ -101,25 +101,8 @@
 
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: 0.32s;
+  animation-duration: 0.34s;
   animation-timing-function: var(--ease-silk);
-}
-
-html.vt-post-morph::view-transition-old(root),
-html.vt-post-morph::view-transition-new(root) {
-  animation-duration: 0.28s;
-  animation-timing-function: var(--ease-silk);
-}
-html.vt-post-morph::view-transition-group(post-hero-cover) {
-  animation-duration: 0.42s;
-  animation-timing-function: var(--ease-silk);
-}
-html.vt-post-morph::view-transition-old(post-hero-cover),
-html.vt-post-morph::view-transition-new(post-hero-cover) {
-  height: 100%;
-  object-fit: cover;
-  border-radius: 18px;
-  overflow: hidden;
 }
 
 html.theme-ripple::view-transition-old(root),
@@ -487,17 +470,45 @@ input:focus-visible {
   box-shadow: 0 2px 9px rgba(255, 163, 206, 0.48);
 }
 
-/* Main Stage & Single-Layer Pure-GPU PJAX Transitions (ZERO transform on ancestor of fixed TOC/FABs!) */
+/* Main Stage & Cloud-Silk Pure-GPU PJAX Transitions (ZERO transform on ancestor of fixed TOC/FABs!) */
 .pjax-stage {
   position: relative;
   z-index: 2;
   opacity: 1;
-  transition: opacity 0.18s var(--ease-silk);
+  transition: opacity 0.14s ease-out;
 }
 
 .pjax-stage.is-leaving {
   opacity: 0;
-  transition: opacity 0.065s ease;
+  pointer-events: none;
+  transition: opacity 0.17s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.pjax-stage.is-leaving .hero-card,
+.pjax-stage.is-leaving .post-card:not(.is-opening),
+.pjax-stage.is-leaving .article-card,
+.pjax-stage.is-leaving .page-head-card,
+.pjax-stage.is-leaving .cat-bar,
+.pjax-stage.is-leaving .home-moment-bar,
+.pjax-stage.is-leaving .pager,
+.pjax-stage.is-leaving .archive-timeline,
+.pjax-stage.is-leaving .tag-cloud-card,
+.pjax-stage.is-leaving .gallery-masonry,
+.pjax-stage.is-leaving .moments-feed,
+.pjax-stage.is-leaving .about-hero-card,
+.pjax-stage.is-leaving .friends-card,
+.pjax-stage.is-leaving .post-nav,
+.pjax-stage.is-leaving .related-card,
+.pjax-stage.is-leaving .comments-card {
+  transform: translate3d(0, -10px, 0) scale(0.99);
+  transition: transform 0.18s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.18s ease;
+}
+
+.pjax-stage.is-leaving .is-opening {
+  border-color: var(--pink);
+  box-shadow: var(--shadow-hover), var(--inner-glow);
+  transform: translate3d(0, -4px, 0) scale(1.012);
+  transition: transform 0.18s var(--ease-silk), border-color 0.14s ease, box-shadow 0.18s ease;
 }
 
 .page-shell {
@@ -522,26 +533,69 @@ input:focus-visible {
   padding-bottom: 44px;
 }
 
-/* 120fps One-Shot Scroll & Stage Bloom Reveals (cleans animation class after finish so hover never conflicts) */
+/* 120fps One-Shot Scroll & Feather-Landing Stage Reveals (cleans animation class after finish) */
 .reveal { opacity: 1; }
 .sr-ready {
   opacity: 0;
-  transform: translate3d(0, 22px, 0) scale(0.982);
+  transform: translate3d(0, 24px, 0) scale(0.984);
 }
 .sr-in {
-  animation: kawaiiBloomIn 0.54s var(--ease-silk) both;
+  animation: kawaiiBloomIn 0.56s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 .reveal.is-anim-in {
-  animation: cardFloatIn 0.38s var(--ease-silk) both;
+  animation: cardFloatIn 0.52s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @keyframes cardFloatIn {
-  0%   { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.988); }
+  0%   { opacity: 0; transform: translate3d(0, 24px, 0) scale(0.986); }
   100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 @keyframes kawaiiBloomIn {
-  0%   { opacity: 0; transform: translate3d(0, 22px, 0) scale(0.982); }
+  0%   { opacity: 0; transform: translate3d(0, 24px, 0) scale(0.984); }
   100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+/* Silky Article Unfold Waterfall Cascade when opening any post */
+.article-card.is-article-enter {
+  animation: articleCardEnter 0.54s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.article-card.is-article-enter .article-crumb,
+.article-card.is-article-enter .post-meta {
+  animation: articlePartRise 0.44s cubic-bezier(0.16, 1, 0.3, 1) 0.05s both;
+}
+.article-card.is-article-enter .article-title,
+.article-card.is-article-enter .tag-row {
+  animation: articlePartRise 0.48s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
+}
+.article-card.is-article-enter .article-cover-wrap {
+  animation: articleCoverBloom 0.54s cubic-bezier(0.16, 1, 0.3, 1) 0.14s both;
+}
+.article-card.is-article-enter .article-cover {
+  animation: articleCoverSettle 0.68s cubic-bezier(0.16, 1, 0.3, 1) 0.14s both;
+}
+.article-card.is-article-enter #article-toc-slot,
+.article-card.is-article-enter .prose,
+.article-card.is-article-enter .post-lock-card {
+  animation: articlePartRise 0.5s cubic-bezier(0.16, 1, 0.3, 1) 0.19s both;
+}
+.article-card.is-article-enter .article-foot {
+  animation: articlePartRise 0.46s cubic-bezier(0.16, 1, 0.3, 1) 0.24s both;
+}
+@keyframes articleCardEnter {
+  0%   { opacity: 0; transform: translate3d(0, 28px, 0) scale(0.986); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes articlePartRise {
+  0%   { opacity: 0; transform: translate3d(0, 14px, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes articleCoverBloom {
+  0%   { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.985); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes articleCoverSettle {
+  0%   { transform: scale(1.045); }
+  100% { transform: scale(1); }
 }
 
 /* Hero Banner — Dreamy Kawaii Stage with Dual-Layer Animated Clouds & Twinkling Starlight */
