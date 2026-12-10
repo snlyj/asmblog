@@ -996,8 +996,8 @@ do_cmd_build:
     mov rdi, r15
     mov rsi, rbx
     xor edx, edx
-    cmp qword ptr [r15 + POST_PASS_LEN], 64
-    sete dl
+    cmp qword ptr [r15 + POST_PASS_LEN], 0
+    setne dl
     call render_post_page
     lea rdi, [rip + cli_path1]
     mov rsi, rax

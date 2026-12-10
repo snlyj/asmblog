@@ -1194,7 +1194,8 @@ def test_server():
         try:
             subprocess.run([BIN, "build", "-d", SITE, "-o", ssg_lock_tmp], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             ssg_post = open(os.path.join(ssg_lock_tmp, "post/secret-diary-test/index.html"), "r", encoding="utf-8").read()
-            assert 'id="post-lock-card"' in ssg_post and secret_needle not in ssg_post, "SSG leaked locked post content!"
+            assert 'id="post-lock-card"' in ssg_post, "static export must show the locked post page"
+            assert secret_needle not in ssg_post and secret_sum not in ssg_post, "private post content in static export"
         finally:
             shutil.rmtree(ssg_lock_tmp, ignore_errors=True)
 
