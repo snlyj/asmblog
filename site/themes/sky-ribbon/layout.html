@@ -16,27 +16,11 @@
   <meta name="twitter:description" content="{{ og_desc }}">
   {{#og_image}}<meta name="twitter:image" content="{{ og_image }}">{{/og_image}}
   <meta name="theme-color" content="#f4f9ff">
-  <link rel="stylesheet" href="/static/sky-ribbon.css?v=28">
-  <script src="/static/sky-ribbon.js?v=28" defer></script>
+  <link rel="stylesheet" href="/static/sky-ribbon.css?v=31">
+  <script src="/static/sky-ribbon.js?v=31" defer></script>
   <link rel="manifest" href="/static/manifest.json?v=1">
   <link rel="icon" type="image/svg+xml" href="/static/favicon-ribbon.svg?v=2">
-  <script>
-    (function(){
-      var d = document.documentElement, t = null, fx = null, fs = null;
-      try {
-        t = localStorage.getItem('asmblog-theme');
-        fx = localStorage.getItem('asmblog-fx');
-        fs = localStorage.getItem('asmblog-font');
-      } catch (_) {}
-      if (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) t = 'dark';
-      var mode = t || 'light';
-      d.setAttribute('data-theme', mode);
-      var tc = document.querySelector('meta[name="theme-color"]');
-      if (tc) tc.setAttribute('content', mode === 'dark' ? '#0c1426' : '#f4f9ff');
-      if (fx === 'off') d.setAttribute('data-fx', 'off');
-      if (fs === 'sm' || fs === 'lg') d.setAttribute('data-font', fs);
-    })();
-  </script>
+  <script src="/static/sky-theme-init.js?v=1" data-dark-color="#0c1426"></script>
 </head>
 <body>
   <div class="sky-ambient" aria-hidden="true">

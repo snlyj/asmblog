@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>配对手机验证器 · AsmBlog Studio</title>
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./copy.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="brand" lang="en">AsmBlog Studio</p>
+      <h1>配对手机验证器</h1>
+    </header>
+    <noscript><p>请在手机浏览器中启用 JavaScript，再重新打开收到的原始配对链接。</p></noscript>
+    <form id="delivery-form" autocomplete="off" novalidate>
+      <label for="delivery-code">服务商控制台上的 12 位数字</label>
+      <p id="delivery-help">在手机上输入这串数字，解锁本次配对的密钥。</p>
+      <input id="delivery-code" type="password" inputmode="numeric" maxlength="32"
+             autocomplete="off" aria-describedby="delivery-help" required disabled>
+      <button id="unlock" type="submit" disabled>解锁配对密钥</button>
+    </form>
+    <section id="pairing" aria-labelledby="add-heading" hidden>
+      <h2 id="add-heading">添加 AsmBlog Studio</h2>
+      <button id="add" type="button">用验证器添加</button>
+      <p>也可以复制密钥，在验证器中手动新建账户，选择「基于时间」。</p>
+      <button id="copy" type="button" class="secondary">复制配对密钥</button>
+      <details id="manual">
+        <summary>显示密钥以便手动复制</summary>
+        <label for="manual-key">配对密钥</label>
+        <input id="manual-key" type="text" dir="ltr" autocomplete="off"
+               autocapitalize="none" spellcheck="false" readonly>
+      </details>
+      <h2>回到控制台完成配对</h2>
+      <p>在原来的控制台输入新账户显示的 6 位动态验证码。控制台确认成功后，新配对才会生效。</p>
+      <button id="clear" type="button" class="secondary">清除本页密钥</button>
+    </section>
+    <p id="status" role="status" tabindex="-1"></p>
+  </main>
+</body>
+</html>

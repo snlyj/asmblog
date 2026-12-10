@@ -1,0 +1,13 @@
+[Unit]
+Description=Filter incoming traffic for the AsmBlog host
+Before=asmblog.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/asmblog/ingress.nft
+ExecReload=/usr/sbin/nft -f /etc/asmblog/ingress.nft
+ExecStop=/usr/sbin/nft destroy table inet asmblog_ingress
+
+[Install]
+WantedBy=multi-user.target

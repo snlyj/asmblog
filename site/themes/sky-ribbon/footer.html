@@ -1,10 +1,14 @@
-{{#footer_text}}
 <footer class="site-footer">
+  {{#footer_text}}
   <div class="footer-pill">
     <p class="footer-love"><span class="footer-star" aria-hidden="true">✦</span> {{ footer_text }} <span class="footer-star" aria-hidden="true">✦</span></p>
   </div>
+  {{/footer_text}}
+  <details style="max-width:48rem;margin:10px auto 0;text-align:center;color:var(--muted);font-size:.8rem">
+    <summary>访客隐私说明</summary>
+    <p>本站使用安全 Cookie 分配随机访客编号。浏览器、系统、设备类别和访问时间自最近活动起保留 30 天。反复输错口令会触发永久封禁；用于执行封禁的 IP 校验值或浏览器编号会长期保留。</p>
+  </details>
 </footer>
-{{/footer_text}}
 
 <button id="back-top" class="back-top" type="button" title="回到顶部" aria-label="回到顶部">
   <svg class="back-top-ring" viewBox="0 0 44 44" width="44" height="44" aria-hidden="true">

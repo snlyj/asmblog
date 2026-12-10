@@ -368,16 +368,20 @@ write_file_atomic:
     mov rsi, r14
     mov rdx, r15
     call write_all
-    push rax
+    mov r15, rax
     mov rdi, rbx
     call sys_close
-    pop rax
+    # Some filesystems report delayed write errors on close.
+    test rax, rax
+    js .Lwfa_unlink
+    mov rax, r15
     test rax, rax
     js .Lwfa_unlink
     mov rdi, r13
     mov rsi, r12
     call sys_rename
-    jmp .Lwfa_ret
+    test rax, rax
+    jns .Lwfa_ret
 .Lwfa_unlink:
     push rax
     mov rdi, r13

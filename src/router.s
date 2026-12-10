@@ -52,6 +52,10 @@ pat_favicon:       .ascii "/favicon.ico"
 # Hidden Author Studio API routes (entry page matched dynamically via g_cfg_studio_path)
 pat_st_login:      .ascii "/api/studio/login"
 .equ pat_st_login_len, . - pat_st_login
+pat_st_activate:   .ascii "/api/internal/studio-activate"
+.equ pat_st_activate_len, . - pat_st_activate
+pat_st_session:    .ascii "/api/studio/session"
+.equ pat_st_session_len, . - pat_st_session
 pat_st_logout:     .ascii "/api/studio/logout"
 .equ pat_st_logout_len, . - pat_st_logout
 pat_st_posts:      .ascii "/api/studio/posts"
@@ -106,6 +110,8 @@ route_table:
     .quad METH_GET,    pat_uploads,     pat_uploads_len,     handle_upload_file,        0
     .quad METH_GET,    pat_favicon,     pat_favicon_len,     handle_favicon,            0
     .quad METH_POST,   pat_st_login,    pat_st_login_len,    handle_studio_login,       0
+    .quad METH_GET,    pat_st_activate, pat_st_activate_len, handle_studio_activate,     0
+    .quad METH_GET,    pat_st_session,  pat_st_session_len,  handle_studio_session,     0
     .quad METH_POST,   pat_st_logout,   pat_st_logout_len,   handle_studio_logout,      0
     .quad METH_GET,    pat_st_posts,    pat_st_posts_len,    handle_studio_posts_list,  0
     .quad METH_POST,   pat_st_posts,    pat_st_posts_len,    handle_studio_post_save,   0
@@ -119,6 +125,7 @@ route_table:
     .quad METH_POST,   pat_st_up_aud,   pat_st_up_aud_len,   handle_studio_upload_video, 0
     .quad METH_GET,    pat_st_settings, pat_st_settings_len, handle_studio_settings_get, 0
     .quad METH_POST,   pat_st_settings, pat_st_settings_len, handle_studio_settings_save, 0
+    .quad METH_GET,    pat_st_gallery,  pat_st_gallery_len,  handle_studio_gallery_get,  0
     .quad METH_POST,   pat_st_gallery,  pat_st_gallery_len,  handle_studio_gallery_save, 0
     .quad METH_POST,   pat_st_bgm,      pat_st_bgm_len,      handle_studio_bgm_save,     0
     .quad METH_GET,    pat_st_media,    pat_st_media_len,    handle_studio_media_list,   0

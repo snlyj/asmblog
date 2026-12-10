@@ -2,10 +2,10 @@
 # Copy this file to site/config.ini and customize your anime blog!
 
 site_name = SkyRibbon Blog
-subtitle = Pure x86-64 Assembly Anime Static Blog ✦
+subtitle = An anime blog with an x86-64 assembly core ✦
 site_url = https://your-domain.example
 author = Sakura
-footer_text = Made with ♡ · Powered by Pure x86-64 Assembly
+footer_text = Made with ♡ · Powered by AsmBlog
 
 # Custom avatar (1:1) and hero banner (16:9) — can also be uploaded & cropped inside Author Studio
 avatar_url = /static/avatar.webp?v=3&orig=/static/avatar.jpg
@@ -13,6 +13,9 @@ banner_url = /static/hero-banner.webp?v=3&orig=/static/hero-banner.jpg
 
 # HTTP listen port (use 8080 when running behind Caddy/Nginx HTTPS reverse proxy)
 port = 8080
+# Use 127.0.0.1 when the reverse proxy runs on the same host.
+# Container-to-container proxies need the default 0.0.0.0 inside the container.
+bind_address = 0.0.0.0
 per_page = 6
 theme = sky-ribbon
 dist_dir = dist
@@ -21,7 +24,7 @@ dist_dir = dist
 # Customize studio_path (e.g. /my-secret-room) to hide the default /studio URL
 studio_path = /studio
 
-# Generate with: ./asmblog hash-pass "your-strong-passphrase"
+# Run ./asmblog hash-pass and enter the password at the hidden prompt.
 # Leave empty to completely disable Author Studio in pure read-only mode
 studio_pass_sha256 =
 

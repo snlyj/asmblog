@@ -1,0 +1,28 @@
+[Unit]
+Description=Check AsmBlog public DNS against the expected VPS
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+StateDirectory=asmblog-domain-watch
+StateDirectoryMode=0755
+UMask=0077
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/asmblog-health/domain.py
+TimeoutStartSec=75
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET
+IPAddressDeny=any
+IPAddressAllow=1.1.1.1/32 8.8.8.8/32
+RestrictSUIDSGID=yes
+LockPersonality=yes
+LimitCORE=0

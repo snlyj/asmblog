@@ -1,0 +1,29 @@
+[Unit]
+Description=Check AsmBlog availability, backup publication and disk capacity
+After=network.target caddy.service asmblog.service asmblog-trafficgate.service
+
+[Service]
+Type=oneshot
+User=asmblog-health
+StateDirectory=asmblog-health
+StateDirectoryMode=0700
+EnvironmentFile=-/etc/asmblog-trafficgate/gate.env
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/asmblog-health/check.py
+TimeoutStartSec=40s
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+BindReadOnlyPaths=-/var/lib/asmblog-encrypted-export/latest.tar.gz.cms:/run/asmblog-health-export.cms
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictSUIDSGID=yes
+LockPersonality=yes
+LimitCORE=0

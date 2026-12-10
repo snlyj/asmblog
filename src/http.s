@@ -24,6 +24,10 @@ h_xfp:      .ascii "X-Forwarded-Proto"
 .equ h_xfp_len, . - h_xfp
 h_range:    .ascii "Range"
 .equ h_range_len, . - h_range
+h_client_ip: .ascii "X-AsmBlog-Client-IP"
+.equ h_client_ip_len, . - h_client_ip
+h_approval: .ascii "X-AsmBlog-Session-Approval"
+.equ h_approval_len, . - h_approval
 v_https:    .ascii "https"
 .equ v_https_len, . - v_https
 v_close:    .ascii "close"
@@ -412,11 +416,50 @@ http_parse_request:
     mov ecx, h_range_len
     call xslice_eq_ci
     test eax, eax
-    jz .Lh_pop_kv
+    jz .Lh_chk_client_ip
     mov rax, [rsp + 8]
     mov [r14 + REQ_RANGE_PTR], rax
     mov rax, [rsp + 0]
     mov [r14 + REQ_RANGE_LEN], rax
+    jmp .Lh_pop_kv
+
+.Lh_chk_client_ip:
+    mov rdi, [rsp + 24]
+    mov rsi, [rsp + 16]
+    lea rdx, [rip + h_client_ip]
+    mov ecx, h_client_ip_len
+    call xslice_eq_ci
+    test eax, eax
+    jz .Lh_chk_approval
+    # Any duplicate disables this header for the request. The TCP identity remains valid.
+    cmp qword ptr [r14 + REQ_CLIENT_IP_PTR], 0
+    jne .Lh_duplicate_client_ip
+    mov rax, [rsp + 8]
+    mov [r14 + REQ_CLIENT_IP_PTR], rax
+    mov rax, [rsp]
+    mov [r14 + REQ_CLIENT_IP_LEN], rax
+    jmp .Lh_pop_kv
+.Lh_duplicate_client_ip:
+    mov qword ptr [r14 + REQ_CLIENT_IP_LEN], 0
+    jmp .Lh_pop_kv
+
+.Lh_chk_approval:
+    mov rdi, [rsp + 24]
+    mov rsi, [rsp + 16]
+    lea rdx, [rip + h_approval]
+    mov ecx, h_approval_len
+    call xslice_eq_ci
+    test eax, eax
+    jz .Lh_pop_kv
+    cmp qword ptr [r14 + REQ_APPROVAL_PTR], 0
+    jne .Lh_duplicate_approval
+    mov rax, [rsp + 8]
+    mov [r14 + REQ_APPROVAL_PTR], rax
+    mov rax, [rsp]
+    mov [r14 + REQ_APPROVAL_LEN], rax
+    jmp .Lh_pop_kv
+.Lh_duplicate_approval:
+    mov qword ptr [r14 + REQ_APPROVAL_LEN], 0
 
 .Lh_pop_kv:
     add rsp, 32

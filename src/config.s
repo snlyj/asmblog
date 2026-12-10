@@ -7,6 +7,11 @@ cfg_raw_buf:           .skip 16384
 
 .globl g_cfg_port
 g_cfg_port:            .quad 0
+.globl g_cfg_bind_ip, g_cfg_bind_valid, g_cfg_bind_text, g_cfg_bind_len
+g_cfg_bind_ip:         .long 0          # network byte order, ready for sockaddr_in
+g_cfg_bind_valid:      .long 0
+g_cfg_bind_text:       .skip 16
+g_cfg_bind_len:        .quad 0
 .globl g_cfg_per_page
 g_cfg_per_page:        .quad 0
 
@@ -93,7 +98,7 @@ g_cfg_giscus_cat_id_len: .quad 0
 .section .rodata
 def_site_name:   .ascii "AsmBlog"
 .equ def_site_name_len, . - def_site_name
-def_subtitle:    .ascii "Pure x86-64 Assembly Static Blog"
+def_subtitle:    .ascii "A personal blog powered by AsmBlog"
 .equ def_subtitle_len, . - def_subtitle
 def_site_url:    .ascii "http://localhost:8080"
 .equ def_site_url_len, . - def_site_url
@@ -114,6 +119,9 @@ def_studio_path: .ascii "/studio"
 
 key_port:        .ascii "port"
 .equ key_port_len, . - key_port
+key_bind:        .ascii "bind_address"
+.equ key_bind_len, . - key_bind
+bind_any:        .asciz "0.0.0.0"
 key_per_page:    .ascii "per_page"
 .equ key_per_page_len, . - key_per_page
 key_site_name:   .ascii "site_name"
@@ -171,6 +179,11 @@ copy_cfg_str:
 .globl config_init_defaults
 config_init_defaults:
     mov qword ptr [rip + g_cfg_port], 8080
+    mov dword ptr [rip + g_cfg_bind_ip], 0
+    mov dword ptr [rip + g_cfg_bind_valid], 1
+    mov rax, [rip + bind_any]
+    mov [rip + g_cfg_bind_text], rax
+    mov qword ptr [rip + g_cfg_bind_len], 7
     mov qword ptr [rip + g_cfg_per_page], 6
     mov qword ptr [rip + g_cfg_studio_hash_len], 0
     mov byte ptr [rip + g_cfg_studio_hash], 0
@@ -360,7 +373,7 @@ config_load:
     mov ecx, key_port_len
     call xslice_eq_ci
     test eax, eax
-    jz .Lcl_k_pp
+    jz .Lcl_k_bind
     mov rdi, [rsp + 8]
     mov rsi, [rsp + 0]
     call parse_uint
@@ -371,6 +384,30 @@ config_load:
     cmp rax, 65535
     ja .Lcl_next_kv
     mov [rip + g_cfg_port], rax
+    jmp .Lcl_next_kv
+
+.Lcl_k_bind:
+    mov rdi, [rsp + 24]
+    mov rsi, [rsp + 16]
+    lea rdx, [rip + key_bind]
+    mov ecx, key_bind_len
+    call xslice_eq_ci
+    test eax, eax
+    jz .Lcl_k_pp
+    mov dword ptr [rip + g_cfg_bind_valid], 0
+    mov rdi, [rsp + 8]
+    mov rsi, [rsp]
+    call parse_bind_ipv4
+    test edx, edx
+    jz .Lcl_next_kv
+    mov [rip + g_cfg_bind_ip], eax
+    mov dword ptr [rip + g_cfg_bind_valid], 1
+    lea rdi, [rip + g_cfg_bind_text]
+    mov esi, 16
+    lea rdx, [rip + g_cfg_bind_len]
+    mov rcx, [rsp + 8]
+    mov r8, [rsp]
+    call copy_cfg_str
     jmp .Lcl_next_kv
 
 .Lcl_k_pp:
@@ -685,4 +722,54 @@ config_load:
     pop r13
     pop r12
     pop rbx
+    ret
+
+# Parse four decimal octets. Return eax in network order, edx = 1 on success.
+.globl parse_bind_ipv4
+parse_bind_ipv4:
+    xor eax, eax
+    xor r8d, r8d                  # completed octets
+.Lbind_octet:
+    xor ecx, ecx                  # current octet
+    xor r9d, r9d                  # digits in this octet
+.Lbind_digit:
+    test rsi, rsi
+    jz .Lbind_end_octet
+    movzx edx, byte ptr [rdi]
+    cmp dl, '.'
+    je .Lbind_end_octet
+    sub edx, '0'
+    cmp edx, 9
+    ja .Lbind_invalid
+    imul ecx, ecx, 10
+    add ecx, edx
+    inc r9d
+    cmp r9d, 3
+    ja .Lbind_invalid
+    cmp ecx, 255
+    ja .Lbind_invalid
+    inc rdi
+    dec rsi
+    jmp .Lbind_digit
+.Lbind_end_octet:
+    test r9d, r9d
+    jz .Lbind_invalid
+    shl eax, 8
+    or eax, ecx
+    inc r8d
+    cmp r8d, 4
+    je .Lbind_finish
+    test rsi, rsi
+    jz .Lbind_invalid
+    inc rdi
+    dec rsi
+    jmp .Lbind_octet
+.Lbind_finish:
+    test rsi, rsi
+    jnz .Lbind_invalid
+    bswap eax
+    mov edx, 1
+    ret
+.Lbind_invalid:
+    xor edx, edx
     ret

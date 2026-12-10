@@ -1,0 +1,23 @@
+[Unit]
+Description=Seal AsmBlog permanent bans for the restricted backup collector
+After=asmblog-trafficgate.service fail2ban.service
+
+[Service]
+Type=oneshot
+Group=ubuntu
+StateDirectory=asmblog-ban-backup
+StateDirectoryMode=0750
+RuntimeDirectory=asmblog-ban-backup
+RuntimeDirectoryMode=0700
+UMask=0027
+ExecStart=/bin/bash /usr/local/lib/asmblog-health/backup-bans.sh
+TimeoutStartSec=120
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+ProtectHome=yes
+ProtectSystem=strict
+PrivateDevices=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+InaccessiblePaths=-/etc/asmblog-domain -/var/lib/caddy

@@ -58,6 +58,7 @@
 .equ O_DIRECTORY,           0x10000
 .equ O_NOFOLLOW,            0x20000
 .equ O_CLOEXEC,             0x80000
+.equ O_PATH,                0x200000
 
 .equ AF_INET,               2
 .equ SOCK_STREAM,           1
@@ -192,6 +193,10 @@
 .equ REQ_HTTPS,             152       # u64 (1 if X-Forwarded-Proto: https)
 .equ REQ_RANGE_PTR,         160       # Range header value (e.g. "bytes=0-1023")
 .equ REQ_RANGE_LEN,         168
+.equ REQ_CLIENT_IP_PTR,     176       # Dedicated header set by a loopback reverse proxy
+.equ REQ_CLIENT_IP_LEN,     184
+.equ REQ_APPROVAL_PTR,      192
+.equ REQ_APPROVAL_LEN,      200
 .equ REQ_SIZE,              256
 
 # --- post_t (336 bytes) ---
@@ -221,8 +226,8 @@
 .equ POST_CAT_PTR,          296       # optional category name
 .equ POST_CAT_LEN,          304
 .equ POST_PINNED,           312       # u64 (1 if pinned to top of feed)
-.equ POST_PASS_PTR,         320       # optional 64-hex SHA-256 post password hash
-.equ POST_PASS_LEN,         328       # 64 if locked, 0 if public
+.equ POST_PASS_PTR,         320       # optional password verifier
+.equ POST_PASS_LEN,         328       # verifier length if locked, 0 if public
 .equ POST_SIZE,             336
 
 # --- tag_t / cat_t (24 bytes) ---

@@ -533,7 +533,6 @@ input:focus-visible {
 .reveal { opacity: 1; }
 .sr-ready {
   opacity: 0;
-  transform: translate3d(0, 24px, 0) scale(0.984);
 }
 .sr-in {
   animation: kawaiiBloomIn 0.56s cubic-bezier(0.16, 1, 0.3, 1) both;
@@ -967,7 +966,6 @@ input:focus-visible {
 .gal-card::before,
 .related-item::before,
 .post-nav-card::before {
-  content: "";
   position: absolute;
   inset: 0;
   z-index: 2;
@@ -1151,6 +1149,7 @@ input:focus-visible {
 .post-cover-link {
   position: relative;
   display: block;
+  aspect-ratio: 16 / 9;
   margin: 0;
   overflow: hidden;
   border-bottom: 1.5px solid var(--border);
@@ -1158,7 +1157,6 @@ input:focus-visible {
   flex-shrink: 0;
 }
 .post-cover-link::after {
-  content: "";
   position: absolute;
   inset: 0;
   z-index: 2;
@@ -1176,6 +1174,7 @@ input:focus-visible {
   object-position: center 20%;
   transition: transform 0.54s var(--ease-silk), opacity 0.28s ease;
 }
+.post-cover[hidden] { display: none; }
 .post-card.has-cover .post-meta,
 .post-card.has-cover .post-card-title {
   padding-right: 0;
@@ -2062,6 +2061,11 @@ input:focus-visible {
   opacity: 0;
   transition: opacity 0.28s var(--ease-silk);
 }
+.giscus-frame {
+  display: block;
+  width: 100%;
+  border: 0;
+}
 .giscus-mount.is-ready .giscus-host {
   opacity: 1;
 }
@@ -2410,33 +2414,30 @@ input:focus-visible {
 
 /* Curated Illustration Gallery Masonry (/gallery/) — Artbook Kawaii Frames */
 .gallery-masonry {
+  --gallery-gap: 8px;
   columns: 3 230px;
-  column-gap: 18px;
+  column-gap: var(--gallery-gap);
 }
 .gallery-masonry > .empty-state {
   column-span: all;
 }
 .gal-card {
   position: relative;
+  display: block;
+  width: 100%;
   break-inside: avoid;
-  margin-bottom: 18px;
-  border-radius: 20px;
+  margin: 0 0 var(--gallery-gap);
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
   overflow: hidden;
-  background: var(--surface);
-  border: 1.5px solid var(--border);
-  box-shadow: var(--shadow-card), var(--inner-glow);
+  background: transparent;
   cursor: zoom-in;
   -webkit-tap-highlight-color: transparent;
-  transition: transform 0.34s var(--ease-silk), border-color 0.24s ease, box-shadow 0.34s ease;
+  transition: transform 0.34s var(--ease-silk);
 }
 .gal-card:active { transform: scale(0.98); }
-.gal-media {
-  position: relative;
-  overflow: hidden;
-  background: linear-gradient(135deg, var(--sky-soft), var(--pink-soft));
-}
-.gal-media::after {
-  content: "";
+.gal-card::after {
   position: absolute;
   inset: 0;
   z-index: 2;
@@ -2445,24 +2446,6 @@ input:focus-visible {
   transform: translate3d(-130%, 0, 0);
   transition: transform 0.68s var(--ease-silk);
 }
-.gal-hd-pill {
-  position: absolute;
-  right: 10px;
-  bottom: 10px;
-  z-index: 3;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: rgba(21, 33, 59, 0.78);
-  color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.32);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  opacity: 0;
-  transform: translate3d(0, 8px, 0) scale(0.94);
-  pointer-events: none;
-  transition: opacity 0.26s var(--ease-silk), transform 0.3s var(--ease-spring);
-}
 .gal-img {
   display: block;
   width: 100%;
@@ -2470,43 +2453,7 @@ input:focus-visible {
   background: linear-gradient(135deg, var(--sky-soft), var(--pink-soft));
   transition: transform 0.54s var(--ease-silk), opacity 0.28s ease;
 }
-.gal-info {
-  position: relative;
-  z-index: 3;
-  padding: 11px 14px 13px;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.gal-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-.gal-title {
-  margin: 0;
-  font-size: 0.9rem;
-  font-weight: 700;
-  color: var(--fg);
-  overflow-wrap: anywhere;
-}
-.gal-tag {
-  flex-shrink: 0;
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: var(--pink-soft);
-  color: var(--pink-fg);
-  font-size: 0.72rem;
-  font-weight: 700;
-}
-.gal-note {
-  margin: 0;
-  font-size: 0.8rem;
-  color: var(--muted);
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
+.gal-img:not([height]) { aspect-ratio: auto 3 / 4; }
 
 /* Author Draft Live Preview Banner */
 .draft-preview-banner {
@@ -3564,6 +3511,12 @@ input:focus-visible {
 
 /* Desktop-Only Hover Micro-Interactions (prevents sticky hover underlines on mobile touch!) */
 @media (hover: hover) and (pointer: fine) {
+  .post-card::before,
+  .gal-card::before,
+  .related-item::before,
+  .post-nav-card::before,
+  .post-cover-link::after,
+  .gal-card::after { content: ""; }
   .avatar-ring:hover { transform: translateY(-4px) scale(1.05) rotate(-3deg); }
   .avatar-ring:hover .avatar-bow { transform: rotate(30deg) scale(1.12); animation: none; }
   .avatar-ring:hover .avatar-charm { transform: scale(1.18) rotate(-18deg); animation: none; }
@@ -3626,10 +3579,8 @@ input:focus-visible {
   .fab-btn:hover { border-color: var(--pink); color: var(--pink); transform: translate3d(0, -2.5px, 0) scale(1.08); }
   .font-btn:hover { color: var(--sky-fg); }
   .cmd-item:hover { background: linear-gradient(120deg, var(--sky-soft), var(--pink-soft)); border-color: var(--border-strong); transform: translate3d(4px, 0, 0); }
-  .gal-card:hover { transform: translate3d(0, -6px, 0); border-color: var(--border-strong); box-shadow: var(--shadow-hover), var(--inner-glow); }
   .gal-card:hover .gal-img { transform: scale(1.055); }
-  .gal-card:hover .gal-media::after { transform: translate3d(130%, 0, 0); }
-  .gal-card:hover .gal-hd-pill { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  .gal-card:hover::after { transform: translate3d(130%, 0, 0); }
   .bgm-disc:hover { transform: scale(1.1); border-color: var(--pink); box-shadow: var(--shadow-hover); }
   .bgm-btn:hover { transform: scale(1.12); border-color: var(--pink); color: var(--pink-fg); }
   .bgm-btn-play:hover { transform: scale(1.12); color: #ffffff; }
@@ -3792,9 +3743,8 @@ input:focus-visible {
   .cmd-foot { display: none; }
   .article-fabs { right: 14px; bottom: calc(68px + env(safe-area-inset-bottom)); }
   .fab-btn { width: 42px; height: 42px; }
-  .gallery-masonry { columns: 2 140px; column-gap: 11px; }
-  .gal-card { margin-bottom: 11px; border-radius: 14px; }
-  .gal-info { padding: 8px 10px 9px; }
+  .gallery-masonry { --gallery-gap: 6px; columns: 2; }
+  .gal-card { border-radius: 8px; }
   .related-card { padding: 16px 15px; border-radius: 18px; }
   .related-grid { grid-template-columns: 1fr; gap: 10px; }
   .resume-pill { font-size: 0.78rem; padding: 7px 8px 7px 13px; max-width: calc(100vw - 24px); }

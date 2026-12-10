@@ -1,0 +1,24 @@
+[Unit]
+Description=Update AsmBlog hosting network classification
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=asmblog-netupdate
+Group=asmblog-netupdate
+ExecStart=/usr/bin/python3 -I -B /usr/lib/asmblog-trafficgate/update_networks.py --output /var/lib/asmblog-trafficgate/networks.txt
+TimeoutStartSec=5min
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/var/lib/asmblog-trafficgate
+MemoryMax=256M
+UMask=0022

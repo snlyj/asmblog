@@ -86,6 +86,7 @@
   var scrollTicking = false;
   var metricsRaf = 0;
   var resizeRaf = 0;
+  var layoutWidth = window.innerWidth;
   var lastScrollRatio = -1;
   var backTopShown = false;
   var fabsEl = null;
@@ -265,8 +266,10 @@
     if (resizeRaf) return;
     resizeRaf = requestAnimationFrame(function () {
       resizeRaf = 0;
-      lastSliderEl = null;
       recalcMetrics();
+      if (layoutWidth === window.innerWidth) return;
+      layoutWidth = window.innerWidth;
+      lastSliderEl = null;
       updateNavState();
       syncCatBarFade();
       syncAllCatSliders(true);
@@ -521,21 +524,26 @@
      6. Zero-Blur GPU Gallery Lightbox (HD Original + Pan + Pinch + Wheel + Swipe-Down)
      --------------------------------------------------------- */
   var lb = {
-    el: null, img: null, cap: null, badge: null, orig: null, zoomBtn: null, prev: null, next: null,
+    el: null, img: null, preview: null, cap: null, badge: null, orig: null, zoomBtn: null, prev: null, next: null,
     items: [], idx: 0, lastTap: 0, zoomed: false, loadSeq: 0,
     scale: 1, tx: 0, ty: 0, ptrs: new Map(),
     pinchDist: 0, pinchMidX: 0, pinchMidY: 0,
     dragAxis: '', startX: 0, startY: 0, startTx: 0, startTy: 0,
     moved: false, suppressClick: false
   };
-  var loadedOrigs = new Set();
+  // Retain the actual image nodes for immediate back/forward navigation.
+  var loadedOrigs = new Map();
+  var pendingLightboxImage = null;
 
   function extractOrigUrl(urlStr) {
     if (!urlStr) return '';
     try {
       var u = new URL(urlStr, window.location.origin);
       var o = (u.searchParams.get('orig') || '').trim();
-      if (o && (o.indexOf('/') === 0 || /^https?:\/\//i.test(o))) return o;
+      if (o && (o.indexOf('/') === 0 || /^https?:\/\//i.test(o))) {
+        var original = new URL(o, document.baseURI);
+        if (/^https?:$/.test(original.protocol)) return original.href;
+      }
     } catch (_) {}
     return '';
   }
@@ -573,6 +581,11 @@
   function zoomLightboxAt(nextScale, clientX, clientY, animate) {
     if (!lb.img) return;
     var clamped = Math.max(1, Math.min(4, nextScale));
+    var original = lb.items[lb.idx] && lb.items[lb.idx].orig;
+    if (clamped > 1.04 && !lb.zoomed && original && !loadedOrigs.has(original)) {
+      setLightboxBadge('⏳ 正在加载完整原图…', false);
+      loadLightboxImage(original, true);
+    }
     if (clamped <= 1.03) {
       lb.scale = 1;
       lb.tx = 0;
@@ -607,16 +620,55 @@
     }
   }
 
-  function preloadAdjacent(idx) {
-    if (lb.items.length <= 1) return;
-    var neighbors = [(idx + 1) % lb.items.length, (idx - 1 + lb.items.length) % lb.items.length];
-    neighbors.forEach(function (ni) {
-      var it = lb.items[ni];
-      if (!it || !it.src) return;
-      var pre = new Image();
-      pre.decoding = 'async';
-      pre.src = it.src;
-    });
+  function cancelLightboxRequest() {
+    if (!pendingLightboxImage) return;
+    var image = pendingLightboxImage.image;
+    pendingLightboxImage = null;
+    image.onload = image.onerror = null;
+    image.removeAttribute('src');
+  }
+
+  function displayLightboxImage(image) {
+    if (image === lb.img) return;
+    image.className = lb.img.className;
+    image.style.transform = lb.img.style.transform;
+    image.draggable = false;
+    image.alt = lb.img.alt;
+    lb.img.replaceWith(image);
+    lb.img = image;
+  }
+
+  function loadLightboxImage(url, original) {
+    if (pendingLightboxImage && pendingLightboxImage.url === url) return;
+    cancelLightboxRequest();
+    var image = new Image();
+    image.decoding = 'async';
+    image.fetchPriority = 'high';
+    var request = { url: url, image: image };
+    pendingLightboxImage = request;
+
+    function showDecoded() {
+      if (pendingLightboxImage !== request) return;
+      pendingLightboxImage = null;
+      image.onload = image.onerror = null;
+      if (original) {
+        loadedOrigs.set(url, image);
+        if (loadedOrigs.size > 2) loadedOrigs.delete(loadedOrigs.keys().next().value);
+        setLightboxBadge('✦ 完整高清原图', true);
+      }
+      displayLightboxImage(image);
+    }
+    image.onload = function () {
+      if (image.decode) image.decode().then(showDecoded, image.onerror);
+      else showDecoded();
+    };
+    image.onerror = function () {
+      if (pendingLightboxImage !== request) return;
+      pendingLightboxImage = null;
+      image.onload = image.onerror = null;
+      setLightboxBadge(original ? '原图加载失败，可点「原图」重试' : '预览加载失败，可点「原图」查看', false);
+    };
+    image.src = url;
   }
 
   function ensureLightbox() {
@@ -637,6 +689,8 @@
 
     lb.el = wrap;
     lb.img = wrap.querySelector('.lightbox-img');
+    lb.preview = lb.img;
+    lb.preview.decoding = 'async';
     lb.cap = wrap.querySelector('.lightbox-cap');
     lb.badge = wrap.querySelector('.lightbox-badge');
     lb.orig = wrap.querySelector('.lightbox-orig');
@@ -651,10 +705,14 @@
       e.stopPropagation();
       setLightboxZoom(!lb.zoomed);
     });
-    lb.img.addEventListener('dblclick', function (e) {
+    wrap.addEventListener('dblclick', function (e) {
+      if (e.target !== lb.img) return;
       e.preventDefault();
       e.stopPropagation();
       setLightboxZoom(!lb.zoomed, e.clientX, e.clientY);
+    });
+    wrap.addEventListener('animationend', function (e) {
+      if (e.target === lb.img) lb.img.classList.remove('lb-slide-next', 'lb-slide-prev');
     });
     wrap.addEventListener('click', function (e) {
       if (lb.suppressClick) { lb.suppressClick = false; return; }
@@ -839,43 +897,34 @@
 
     lb.idx = (i + lb.items.length) % lb.items.length;
     var item = lb.items[lb.idx];
-    var seq = ++lb.loadSeq;
+    lb.loadSeq++;
+    var previewSrc = item.thumb ? item.src : ((item.element && item.element.currentSrc) || item.src);
     var targetOrig = item.orig || '';
+    cancelLightboxRequest();
     lb.img.alt = item.alt || '';
-    lb.orig.href = targetOrig || item.src;
+    lb.orig.href = targetOrig || previewSrc;
     var countTxt = lb.items.length > 1 ? ('(' + (lb.idx + 1) + ' / ' + lb.items.length + ') ') : '';
-    lb.cap.textContent = countTxt + (item.alt || '');
+    lb.cap.textContent = countTxt + (item.caption === undefined ? (item.alt || '') : item.caption);
     var hideNav = lb.items.length <= 1;
     lb.prev.classList.toggle('hidden', hideNav);
     lb.next.classList.toggle('hidden', hideNav);
 
-    if (targetOrig && targetOrig !== item.src) {
-      if (loadedOrigs.has(targetOrig)) {
-        lb.img.src = targetOrig;
-        setLightboxBadge('✦ 完整高清原图', true);
-      } else {
-        // Show cached fast preview instantly, then upgrade seamlessly to full uncropped original
-        lb.img.src = item.src;
-        setLightboxBadge('⏳ 正在加载完整原图…', false);
-        var hi = new Image();
-        hi.decoding = 'async';
-        hi.onload = function () {
-          loadedOrigs.add(targetOrig);
-          if (lb.loadSeq !== seq) return;
-          lb.img.src = targetOrig;
-          setLightboxBadge('✦ 完整高清原图', true);
-        };
-        hi.onerror = function () {
-          if (lb.loadSeq !== seq) return;
-          setLightboxBadge('', false);
-        };
-        hi.src = targetOrig;
-      }
+    var cached = loadedOrigs.get(targetOrig);
+    if (cached) {
+      loadedOrigs.delete(targetOrig);
+      loadedOrigs.set(targetOrig, cached);
+      displayLightboxImage(cached);
+      setLightboxBadge('✦ 完整高清原图', true);
     } else {
-      lb.img.src = item.src;
+      // Reuse the tile already on screen while decoding its larger preview.
+      var readyThumb = item.thumb && item.element && item.element.complete &&
+        item.element.naturalWidth && item.element.getAttribute('src') === item.thumb;
+      var firstSrc = readyThumb ? item.thumb : previewSrc;
+      if (lb.preview.getAttribute('src') !== firstSrc) lb.preview.src = firstSrc;
+      displayLightboxImage(lb.preview);
       setLightboxBadge('', false);
+      if (readyThumb) loadLightboxImage(previewSrc, false);
     }
-    preloadAdjacent(lb.idx);
   }
 
   function openLightbox(items, startIdx) {
@@ -905,6 +954,8 @@
   function closeLightbox() {
     if (!lb.el || !lb.el.classList.contains('is-open')) return;
     lb.loadSeq++;
+    cancelLightboxRequest();
+    lb.items = [];
     lb.ptrs.clear();
     lb.dragAxis = '';
     lb.scale = 1;
@@ -928,12 +979,10 @@
     showLightboxIndex(lb.idx + delta, false);
     if (!reducedMotion) {
       var cls = delta > 0 ? 'lb-slide-next' : 'lb-slide-prev';
+      var seq = lb.loadSeq;
       requestAnimationFrame(function () {
-        if (!lb.img) return;
+        if (seq !== lb.loadSeq) return;
         lb.img.classList.add(cls);
-        lb.img.addEventListener('animationend', function () {
-          lb.img.classList.remove('lb-slide-next', 'lb-slide-prev');
-        }, { once: true });
       });
     }
   }
@@ -944,6 +993,7 @@
     var items = imgs.map(function (im) {
       var rawSrc = im.getAttribute('src') || im.currentSrc || im.src;
       return {
+        element: im,
         src: im.currentSrc || im.src,
         orig: extractOrigUrl(rawSrc),
         alt: im.alt || ''
@@ -969,7 +1019,35 @@
   /* ---------------------------------------------------------
      7. Smooth Image Fade-In + Captions + TOC + Code + Search + Archive
      --------------------------------------------------------- */
+  function createImageObserver() {
+    if (!('IntersectionObserver' in window)) return null;
+    return new IntersectionObserver(function (entries, observer) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        var im = entry.target;
+        observer.unobserve(im);
+        if (im.isConnected) im.src = im.dataset.src;
+      });
+    }, { rootMargin: '400px 0px' });
+  }
+
+  function loadNearbyImage(im, observer) {
+    if (observer) observer.observe(im);
+    else {
+      im.loading = 'lazy';
+      im.src = im.dataset.src;
+    }
+  }
+
+  var listImageObserver = createImageObserver();
   function enhanceImages() {
+    if (listImageObserver) listImageObserver.disconnect();
+    document.querySelectorAll('.post-cover[data-src]').forEach(function (im, idx) {
+      im.hidden = false;
+      if (im.hasAttribute('src')) return;
+      if (idx === 0) im.fetchPriority = 'high';
+      loadNearbyImage(im, listImageObserver);
+    });
     document.querySelectorAll('.prose img').forEach(function (im) {
       var alt = (im.getAttribute('alt') || '').trim();
       if (alt.length >= 2 && !/\.(jpg|jpeg|png|webp|gif|svg)$/i.test(alt) && !/^(img|image|photo|pic|插图|图片)$/i.test(alt)) {
@@ -1100,16 +1178,14 @@
     if (reducedMotion || !nodes || !nodes.length) return;
     var vh = window.innerHeight || 800;
     var io = ensureScrollIO();
+    // Read positions before changing classes, especially in a balanced masonry layout.
+    var unseen = Array.prototype.filter.call(nodes, function (el) { return !el.dataset.srSeen; });
+    var rects = unseen.map(function (el) { return el.getBoundingClientRect(); });
     var visIdx = 0;
-    for (var i = 0; i < nodes.length; i++) {
-      var el = nodes[i];
-      if (!el || el.dataset.srSeen) continue;
+    unseen.forEach(function (el, i) {
       el.dataset.srSeen = '1';
-      var rect = el.getBoundingClientRect();
-      if (rect.bottom < 0) {
-        // Already scrolled past above viewport: keep instantly visible without shifting stagger budget
-        continue;
-      } else if (rect.top < vh * 0.96) {
+      if (rects[i].bottom < 0) return;
+      if (rects[i].top < vh * 0.96) {
         if (animateVisible) {
           if (el.classList.contains('article-card')) {
             triggerArticleEnter(el);
@@ -1122,7 +1198,7 @@
         el.classList.add('sr-ready');
         io.observe(el);
       }
-    }
+    });
   }
 
   function initScrollReveal(isPjax) {
@@ -1853,13 +1929,14 @@
         btn.addEventListener('click', function () {
           var kw = btn.getAttribute('data-q') || '';
           searchInput.value = kw;
-          history.replaceState({}, '', '/search/?q=' + encodeURIComponent(kw));
-          runSearch(kw);
+          submitSearch(kw);
         });
       });
     }
 
     function renderHits(list, q) {
+      if (!resultsBox.isConnected) return;
+      if (listImageObserver) listImageObserver.disconnect();
       if (!q) {
         resultsBox.innerHTML = '';
         renderSuggestions(list);
@@ -1887,7 +1964,7 @@
         var hasCover = !!p.cover;
         var ribbonHtml = hasCover ? '' : '<div class="ribbon-corner" aria-hidden="true"><span>★</span></div>';
         var coverHtml = hasCover
-          ? '<a class="post-cover-link" href="/post/' + esc(p.slug) + '/"><img class="post-cover" src="' + esc(p.cover) + '" alt="' + esc(p.title) + '" loading="lazy" decoding="async"></a>'
+          ? '<a class="post-cover-link" href="/post/' + esc(p.slug) + '/"><img class="post-cover" data-src="' + esc(p.cover) + '" width="320" height="180" alt="' + esc(p.title) + '" decoding="async"></a>'
           : '';
         var catHtml = p.category
           ? '<a class="cat-badge" href="/category/' + encodeURIComponent(p.category) + '/">✦ ' + esc(p.category) + '</a>'
@@ -1914,6 +1991,13 @@
       getSearchIndex(function (list) { renderHits(list, q); });
     }
 
+    function submitSearch(q) {
+      var url = q ? '/search/?q=' + encodeURIComponent(q) : '/search/';
+      history.replaceState({}, '', url);
+      currentUrlKey = window.location.pathname + window.location.search;
+      runSearch(q);
+    }
+
     searchInput.addEventListener('input', function () {
       runSearch(searchInput.value.trim());
     });
@@ -1921,10 +2005,7 @@
     if (searchForm) {
       searchForm.addEventListener('submit', function (e) {
         e.preventDefault();
-        var q = searchInput.value.trim();
-        var url = q ? ('/search/?q=' + encodeURIComponent(q)) : '/search/';
-        history.replaceState({}, '', url);
-        runSearch(q);
+        submitSearch(searchInput.value.trim());
       });
     }
 
@@ -2091,37 +2172,16 @@
       });
   }
 
-  var giscusWarmed = false;
-  var giscusScriptPreloaded = false;
   var giscusMsgBound = false;
-  var activeGiscusOnReady = null;
+  var activeGiscusMessage = null;
 
-  function warmGiscus(preloadScript) {
-    var head = document.head || document.documentElement;
-    if (!head) return;
-    if (!giscusWarmed) {
-      giscusWarmed = true;
-      ['https://giscus.app', 'https://avatars.githubusercontent.com'].forEach(function (origin) {
-        var pre = document.createElement('link');
-        pre.rel = 'preconnect';
-        pre.href = origin;
-        pre.crossOrigin = 'anonymous';
-        head.appendChild(pre);
-      });
-      var dns = document.createElement('link');
-      dns.rel = 'dns-prefetch';
-      dns.href = 'https://giscus.app';
-      head.appendChild(dns);
-    }
-    if (preloadScript && !giscusScriptPreloaded && !saveData) {
-      giscusScriptPreloaded = true;
-      var pl = document.createElement('link');
-      pl.rel = 'preload';
-      pl.as = 'script';
-      pl.href = 'https://giscus.app/client.js';
-      pl.crossOrigin = 'anonymous';
-      head.appendChild(pl);
-    }
+  function warmGiscus() {
+    if (saveData || document.getElementById('giscus-preconnect')) return;
+    var link = document.createElement('link');
+    link.id = 'giscus-preconnect';
+    link.rel = 'preconnect';
+    link.href = 'https://giscus.app';
+    document.head.appendChild(link);
   }
 
   function ensureGiscusMessageListener() {
@@ -2129,18 +2189,19 @@
     giscusMsgBound = true;
     window.addEventListener('message', function (e) {
       if (e.origin !== 'https://giscus.app' || !e.data || !e.data.giscus) return;
-      if (typeof activeGiscusOnReady === 'function') {
-        activeGiscusOnReady();
-      }
-      if (e.data.giscus.resizeHeight) scheduleMetrics();
+      var frame = document.querySelector('#comments-card iframe.giscus-frame');
+      if (frame && e.source === frame.contentWindow && activeGiscusMessage) activeGiscusMessage(e.data.giscus);
     });
   }
 
   function initComments() {
-    activeGiscusOnReady = null;
     var card = document.getElementById('comments-card');
     var mount = document.getElementById('giscus-mount');
-    if (!card || !mount || card.dataset.giscusInit) return;
+    if (!card || !mount) {
+      activeGiscusMessage = null;
+      return;
+    }
+    if (card.dataset.giscusInit) return;
     var repo = (card.getAttribute('data-repo') || '').trim();
     var repoId = (card.getAttribute('data-repo-id') || '').trim();
     var cat = (card.getAttribute('data-category') || '').trim();
@@ -2150,17 +2211,29 @@
       return;
     }
     card.dataset.giscusInit = '1';
-    warmGiscus(true);
-    ensureGiscusMessageListener();
+    var pageUrl = new URL(location.href);
+    var callbackSession = pageUrl.searchParams.get('giscus') || '';
+    var session = '';
+    var consentKey = 'asmblog-giscus-return-path';
+    if (pageUrl.searchParams.has('giscus')) {
+      pageUrl.searchParams.delete('giscus');
+      history.replaceState(history.state, '', pageUrl.href);
+      currentUrlKey = pageUrl.pathname + pageUrl.search;
+    }
+    try {
+      if (callbackSession && sessionStorage.getItem(consentKey) === pageUrl.pathname) {
+        session = callbackSession;
+        sessionStorage.removeItem(consentKey);
+        localStorage.setItem('giscus-session', JSON.stringify(session));
+      }
+    } catch (_) {}
 
-    var readyTimer = null;
     var timeoutTimer = null;
     var isReady = false;
 
     function markReady() {
       if (isReady || !mount.isConnected) return;
       isReady = true;
-      clearTimeout(readyTimer);
       clearTimeout(timeoutTimer);
       mount.classList.add('is-ready');
       scheduleMetrics();
@@ -2185,8 +2258,14 @@
     function loadGiscus() {
       if (!card.isConnected || card.dataset.giscusLoaded) return;
       card.dataset.giscusLoaded = '1';
+      warmGiscus();
+      ensureGiscusMessageListener();
+      try { sessionStorage.setItem(consentKey, pageUrl.pathname); } catch (_) {}
+      if (!session) {
+        try { session = JSON.parse(localStorage.getItem('giscus-session')); } catch (_) {}
+        if (typeof session !== 'string') session = '';
+      }
       isReady = false;
-      clearTimeout(readyTimer);
       clearTimeout(timeoutTimer);
       mount.classList.remove('is-ready');
       mount.innerHTML =
@@ -2198,51 +2277,49 @@
         '</div>' +
         '<div class="giscus-host"></div>';
       var host = mount.querySelector('.giscus-host');
-      activeGiscusOnReady = markReady;
-
-      var sc = document.createElement('script');
-      sc.src = 'https://giscus.app/client.js';
-      sc.async = true;
-      sc.crossOrigin = 'anonymous';
-      sc.setAttribute('data-repo', repo);
-      sc.setAttribute('data-repo-id', repoId);
-      sc.setAttribute('data-category', cat || 'General');
-      sc.setAttribute('data-category-id', catId);
-      sc.setAttribute('data-mapping', 'pathname');
-      sc.setAttribute('data-strict', '0');
-      sc.setAttribute('data-reactions-enabled', '1');
-      sc.setAttribute('data-emit-metadata', '0');
-      sc.setAttribute('data-input-position', 'top');
-      sc.setAttribute('data-theme', giscusThemeFor(root.getAttribute('data-theme')));
-      sc.setAttribute('data-lang', 'zh-CN');
-      sc.onload = function () {
-        if (!mount.isConnected) return;
-        var iframe = host.querySelector('iframe.giscus-frame');
-        if (iframe) {
-          iframe.addEventListener('load', function () {
-            readyTimer = setTimeout(markReady, 180);
-          }, { once: true });
+      // Keep the widget in its own origin. Only the public article path is sent.
+      var articleUrl = pageUrl.origin + pageUrl.pathname;
+      var params = new URLSearchParams({
+        repo: repo, repoId: repoId, category: cat || 'General', categoryId: catId,
+        origin: articleUrl, backLink: articleUrl, term: pageUrl.pathname.slice(1).replace(/\.\w+$/, ''),
+        strict: '0', reactionsEnabled: '1', emitMetadata: '0', inputPosition: 'top',
+        theme: giscusThemeFor(root.getAttribute('data-theme'))
+      });
+      if (session) params.set('session', session);
+      var frame = document.createElement('iframe');
+      frame.className = 'giscus-frame';
+      frame.title = '文章评论';
+      frame.referrerPolicy = 'no-referrer';
+      frame.allow = 'clipboard-write';
+      frame.setAttribute('scrolling', 'no');
+      frame.src = 'https://giscus.app/zh-CN/widget?' + params.toString();
+      activeGiscusMessage = function (message) {
+        if (session && (message.signOut || /Bad credentials|Invalid state value|State has expired/.test(message.error || ''))) {
+          session = '';
+          try { localStorage.removeItem('giscus-session'); } catch (_) {}
+          params.delete('session');
+          frame.src = 'https://giscus.app/zh-CN/widget?' + params.toString();
+          return;
+        }
+        var height = Number(message.resizeHeight);
+        if (Number.isFinite(height) && height > 0 && height <= 1000000) {
+          frame.style.height = Math.ceil(height) + 'px';
+          markReady();
+          scheduleMetrics();
         }
       };
-      sc.onerror = function () {
-        showRetry('评论区脚本连接失败，请检查网络后重试');
-      };
-      host.appendChild(sc);
+      frame.addEventListener('error', function () { showRetry('评论区连接失败，请检查网络后重试'); });
+      host.appendChild(frame);
 
       timeoutTimer = setTimeout(function () {
         if (!isReady && mount.isConnected) {
-          var iframe = host.querySelector('iframe.giscus-frame');
-          if (iframe && iframe.getBoundingClientRect().height > 60) {
-            markReady();
-          } else {
-            showRetry('GitHub 评论区响应较慢，可继续等待或点击重试');
-          }
+          showRetry('GitHub 评论区响应较慢，可继续等待或点击重试');
         }
       }, 12000);
     }
 
-    // Boot immediately in background right after post paints (zero scroll-wait!)
-    setTimeout(loadGiscus, 30);
+    if (session) loadGiscus();
+    else mount.querySelector('[data-load-comments]').addEventListener('click', loadGiscus, { once: true });
   }
 
   function isSafeFrontUrl(u) {
@@ -2251,17 +2328,21 @@
   }
 
   /* Curated Illustration Gallery (/gallery/) */
+  var galleryImageObserver = createImageObserver();
+
   function initGallery() {
     var grid = document.getElementById('gallery-grid');
     var bar = document.getElementById('gallery-filter-bar');
-    if (!grid || grid.dataset.galInit) return;
+    if (grid && grid.dataset.galInit) return;
+    if (galleryImageObserver) galleryImageObserver.disconnect();
+    if (!grid) return;
     grid.dataset.galInit = '1';
 
     fetchJsonCached('/gallery.json', 45000)
       .then(function (data) {
         if (!grid.isConnected) return;
         var all = (Array.isArray(data) ? data : []).filter(function (it) {
-          return it && isSafeFrontUrl(it.url);
+          return it && typeof it.url === 'string' && isSafeFrontUrl(it.url);
         });
         if (!all.length) {
           if (bar) bar.innerHTML = '';
@@ -2271,6 +2352,24 @@
         }
 
         var activeTag = '';
+        var lbItems = [];
+        grid.addEventListener('click', function (event) {
+          var card = event.target.closest('.gal-card');
+          if (card) openLightbox(lbItems, Number(card.dataset.galIdx));
+        });
+        function tileLoaded(event) {
+          var im = event.target;
+          if (!im.classList.contains('gal-img')) return;
+          var item = lbItems[Number(im.parentNode.dataset.galIdx)];
+          if (event.type === 'error' && item.thumb && im.getAttribute('src') === item.thumb) {
+            im.src = item.src;
+            return;
+          }
+          im.classList.add('is-loaded');
+          if (!im.hasAttribute('height')) scheduleMetrics();
+        }
+        grid.addEventListener('load', tileLoaded, true);
+        grid.addEventListener('error', tileLoaded, true);
         var tagCounts = {};
         all.forEach(function (it) {
           var t = String(it.tag || '').trim();
@@ -2312,6 +2411,8 @@
         }
 
         function renderCards() {
+          if (galleryImageObserver) galleryImageObserver.disconnect();
+          if (scrollIO) grid.querySelectorAll('.sr-ready').forEach(function (card) { scrollIO.unobserve(card); });
           var shown = activeTag
             ? all.filter(function (it) { return String(it.tag || '').trim() === activeTag; })
             : all;
@@ -2320,51 +2421,35 @@
             scheduleMetrics();
             return;
           }
-          var lbItems = shown.map(function (it) {
+          lbItems = shown.map(function (it, idx) {
             var cap = String(it.title || '').trim();
             var note = String(it.note || '').trim();
+            var distinctThumb = typeof it.thumb === 'string' && it.thumb.indexOf('/uploads/') === 0 &&
+              it.thumb !== it.url && it.thumb !== it.url.split('?')[0];
             return {
               src: it.url,
+              thumb: distinctThumb ? it.thumb : '',
               orig: extractOrigUrl(it.url),
-              alt: cap && note ? (cap + ' · ' + note) : (cap || note || '精选作品')
+              alt: cap && note ? (cap + ' · ' + note) : (cap || note || '精选作品 ' + (idx + 1)),
+              caption: ''
             };
           });
-          grid.innerHTML = shown.map(function (it, idx) {
-            var title = String(it.title || '').trim();
-            var tag = String(it.tag || '').trim();
-            var note = String(it.note || '').trim();
-            var hasInfo = !!(title || tag || note);
-            var infoHtml = hasInfo
-              ? '<div class="gal-info">' +
-                ((title || tag)
-                  ? '<div class="gal-top">' + (title ? '<p class="gal-title">' + esc(title) + '</p>' : '<span></span>') + (tag ? '<span class="gal-tag">#' + esc(tag) + '</span>' : '') + '</div>'
-                  : '') +
-                (note ? '<p class="gal-note">' + esc(note) + '</p>' : '') +
-                '</div>'
-              : '';
+          grid.innerHTML = lbItems.map(function (item, idx) {
+            var it = shown[idx];
+            var dimensions = Number.isSafeInteger(it.width) && it.width > 0 &&
+              Number.isSafeInteger(it.height) && it.height > 0
+              ? ' width="' + it.width + '" height="' + it.height + '"' : '';
             return (
-              '<figure class="gal-card" data-gal-idx="' + idx + '">' +
-              '<div class="gal-media">' +
-              '<img class="gal-img" src="' + esc(it.url) + '" alt="' + esc(title || '精选作品') + '" loading="lazy" decoding="async">' +
-              '<span class="gal-hd-pill" aria-hidden="true">✦ 欣赏原图</span>' +
-              '</div>' +
-              infoHtml +
-              '</figure>'
+              '<button type="button" class="gal-card" data-gal-idx="' + idx + '" aria-haspopup="dialog">' +
+              '<img class="gal-img img-fade" data-src="' + esc(item.thumb || item.src) + '"' +
+              dimensions + ' alt="' + esc(item.alt) + '" decoding="async">' +
+              '</button>'
             );
           }).join('');
 
-          grid.querySelectorAll('.gal-card').forEach(function (card) {
-            card.addEventListener('click', function () {
-              var i = parseInt(card.getAttribute('data-gal-idx') || '0', 10);
-              openLightbox(lbItems, i);
-            });
-          });
-          grid.querySelectorAll('.gal-img').forEach(function (im) {
-            if (im.complete && im.naturalWidth > 0) return;
-            im.classList.add('img-fade');
-            var done = function () { im.classList.add('is-loaded'); scheduleMetrics(); };
-            im.addEventListener('load', done, { once: true });
-            im.addEventListener('error', done, { once: true });
+          grid.querySelectorAll('.gal-img').forEach(function (im, i) {
+            lbItems[i].element = im;
+            loadNearbyImage(im, galleryImageObserver);
           });
           finishRevealNode(grid);
           observeRevealNodes(grid.querySelectorAll('.gal-card'), true);
@@ -2982,7 +3067,6 @@
         var cc = (resp.headers.get('cache-control') || '').toLowerCase();
         var noStore = cc.indexOf('no-store') !== -1;
         return resp.text().then(function (html) {
-          if (html.indexOf('id="comments-card"') !== -1) warmGiscus(true);
           if (noStore) {
             var cur = prefetchCache.get(urlStr);
             if (cur && cur.promise === p) prefetchCache.delete(urlStr);
@@ -3051,7 +3135,8 @@
       window.location.href = urlObj.href;
       return;
     }
-    if (urlObj.pathname === window.location.pathname && urlObj.search === window.location.search) {
+    // During popstate the address already points at the destination, before its HTML is mounted.
+    if (urlObj.pathname + urlObj.search === currentUrlKey) {
       if (isNavigating) {
         navSeq++;
         isNavigating = false;

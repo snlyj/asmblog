@@ -17,6 +17,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+from html.parser import HTMLParser
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.path.join(ROOT, "asmblog")
@@ -28,6 +29,23 @@ BASE = f"http://127.0.0.1:{PORT}"
 def assert_eq(a, b, msg=""):
     if a != b:
         raise AssertionError(f"{msg}: expected {b!r}, got {a!r}")
+
+
+def assert_password_reply(headers, body):
+    assert_eq(headers["X-AsmBlog-Password-Reply"].encode("latin-1"), body, "proxy must preserve original response body")
+
+
+def local_script_sources(html):
+    class Scripts(HTMLParser):
+        def handle_starttag(self, tag, attrs):
+            if tag == "script":
+                src = dict(attrs).get("src", "")
+                assert src.startswith("/static/"), "script must load from a local theme asset"
+                sources.append(src)
+
+    sources = []
+    Scripts().feed(html)
+    return sources
 
 
 def http_req(path, method="GET", headers=None, data=None):
@@ -74,7 +92,7 @@ def test_elf():
     assert "x86-64" in out and "statically linked" in out, f"unexpected file output: {out}"
     re_out = subprocess.check_output(["readelf", "-d", BIN], text=True)
     assert "NEEDED" not in re_out, f"unexpected dynamic deps: {re_out}"
-    print("[PASS] ELF static zero-libc check")
+    print("[PASS] static ELF without dynamic dependencies")
 
 
 def test_cli_init_new_build():
@@ -83,10 +101,8 @@ def test_cli_init_new_build():
     r = subprocess.run([BIN, "--help"], capture_output=True, text=True, check=True)
     assert "asmblog build" in r.stdout and "hash-pass" in r.stdout
 
-    # Verify pure-asm hash-pass CLI matches hashlib.sha256 bit-for-bit
-    hp = subprocess.run([BIN, "hash-pass", "test-pass-2026"], capture_output=True, text=True, check=True)
-    expected_hash = hashlib.sha256(b"test-pass-2026").hexdigest()
-    assert f"studio_pass_sha256 = {expected_hash}" in hp.stdout, f"unexpected hash-pass output: {hp.stdout!r}"
+    hp = subprocess.run([BIN, "hash-pass"], input="test-pass-2026\n", capture_output=True, text=True, check=True)
+    assert hp.stdout.startswith("studio_pass_sha256 = s256:$argon2id$")
 
     tmp = tempfile.mkdtemp(prefix="asmblog_init_")
     try:
@@ -140,8 +156,10 @@ def test_site_ssg_build():
         assert "3 posts" in res.stdout, res.stdout
 
         idx_html = open(os.path.join(dist_tmp, "index.html"), encoding="utf-8").read()
+        for src in local_script_sources(idx_html):
+            assert os.path.isfile(os.path.join(dist_tmp, urllib.parse.urlsplit(src).path.lstrip("/")))
         assert "欢迎使用 AsmBlog" in idx_html
-        assert "零 libc 架构解析" in idx_html
+        assert "AsmBlog 架构解析" in idx_html
 
         # Chinese tag & category directories generated cleanly
         cn_tag_html = os.path.join(dist_tmp, "tag", "静态博客", "index.html")
@@ -170,6 +188,32 @@ def test_site_ssg_build():
     print("[PASS] Main site SSG build (HTML, UTF-8 tags, JSON, Sitemap XML, static copy)")
 
 
+def check_studio_content_limit(cookie_headers):
+    from uuid import uuid4
+
+    slug = "size-test-" + uuid4().hex
+    route = "/api/studio/posts/" + slug
+    headers = {**cookie_headers, "Content-Type": "application/json"}
+    limit = 196607
+    base = {"title": "Size boundary", "slug": slug, "draft": True}
+
+    def save(content):
+        # JSON escaping exercises UTF-16 surrogate pairs in the server decoder.
+        return http_req("/api/studio/posts", "POST", headers, json.dumps({**base, "content": content}).encode())
+
+    body = "x" * (limit - 4) + "🌱"
+    try:
+        assert_eq(save(body)[0], 200, "exact byte limit")
+        original = json.loads(http_req(route, headers=headers)[2])["content"]
+        assert_eq(original == body, True, "body survives save and reload byte-for-byte")
+        status, _, error = save("x" * (limit - 3) + "🌱")
+        assert_eq(status, 413, "multibyte body over limit")
+        assert str(limit) in json.loads(error)["error"]
+        assert_eq(json.loads(http_req(route, headers=headers)[2])["content"] == original, True, "rejected save preserves original")
+    finally:
+        http_req(route, method="DELETE", headers=headers)
+
+
 def test_server():
     test_pass = "studio-ci-pass-2026"
     test_hash = hashlib.sha256(test_pass.encode()).hexdigest()
@@ -178,13 +222,14 @@ def test_server():
     with open(tmp_cfg_path, "w", encoding="utf-8") as cf:
         cf.write(
             "site_name = SkyRibbon Blog\n"
-            "subtitle = Pure x86-64 Assembly Anime Static Blog ✦\n"
+            "subtitle = Sakura's anime notebook ✦\n"
             "site_url = http://127.0.0.1:18080\n"
             "author = Sakura\n"
-            "footer_text = Made with ♡ · Pure x86-64 Assembly\n"
+            "footer_text = Made with ♡ by Sakura\n"
             "avatar_url = /static/avatar.webp?v=3&orig=/static/avatar.jpg\n"
             "banner_url = /static/hero-banner.webp?v=3&orig=/static/hero-banner.jpg\n"
             f"port = {PORT}\n"
+            "bind_address = 127.0.0.1\n"
             "per_page = 6\n"
             "theme = sky-ribbon\n"
             "dist_dir = dist\n"
@@ -199,6 +244,7 @@ def test_server():
 
     proc = subprocess.Popen(
         [BIN, "serve", "-d", SITE, "-c", tmp_cfg_path, "-p", str(PORT)],
+        env={**os.environ, "ASMBLOG_DEV_PLAINTEXT_BACKUP": "1", "ASMBLOG_DEV_DIRECT_LOGIN": "1"},
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
     )
@@ -262,8 +308,8 @@ def test_server():
         _, _, home_html = http_req("/")
         home_txt = home_html.decode("utf-8")
         assert "SkyRibbon Blog" in home_txt and "Sakura" in home_txt, "site title/author missing"
-        assert "Pure x86-64 Assembly Anime Static Blog" in home_txt, "custom subtitle missing"
-        assert "footer-pill" in home_txt and "Made with ♡" in home_txt, "footer pill frame or footer_text missing"
+        assert "anime notebook ✦" in home_txt, "custom subtitle missing"
+        assert "footer-pill" in home_txt and "Made with ♡ by Sakura" in home_txt, "footer pill frame or footer_text missing"
         assert "/studio" not in home_txt, "studio must stay hidden from public homepage"
         assert "/moments/" not in home_txt and "/about/" not in home_txt and "/rss.xml" not in home_txt, "removed nav links must not appear on homepage"
         assert "/static/hero-banner.webp" in home_txt and "/static/avatar.webp" in home_txt, "anime theme WebP preview assets missing"
@@ -276,7 +322,7 @@ def test_server():
 
         # Check HTML & JSON & XML content
         _, _, search_html = http_req("/search?q=assembly")
-        assert "零 libc 架构解析" in search_html.decode("utf-8")
+        assert "AsmBlog 架构解析" in search_html.decode("utf-8")
 
         _, _, idx_json = http_req("/search-index.json")
         assert len(json.loads(idx_json)) == 3
@@ -327,20 +373,20 @@ def test_server():
         st_404, hd_404, _ = http_req("/does-not-exist", headers={"If-None-Match": "*"})
         assert_eq(st_404, 404, "404 must ignore If-None-Match")
 
-        st_imm, hdrs_imm, css_v28 = http_req("/static/sky-ribbon.css?v=28")
+        st_imm, hdrs_imm, css_asset = http_req("/static/sky-ribbon.css?v=31")
         assert_eq(st_imm, 200, "versioned static css 200")
         assert "immutable" in hdrs_imm.get("Cache-Control", ""), f"expected immutable on versioned URL: {hdrs_imm}"
-        css_rules = re.sub(rb"/\*[\s\S]*?\*/", b"", css_v28)
+        css_rules = re.sub(rb"/\*[\s\S]*?\*/", b"", css_asset)
         for forbidden in (b"100dvh", b"backdrop-filter", b"filter: blur", b"position: sticky", b"--surface-soft"):
             assert forbidden not in css_rules, f"forbidden/broken CSS rule found: {forbidden!r}"
-        for required_css in (b"hover: hover", b"contain: layout style", b".sky-ambient", b".cloud-wave-back", b".hero-star", b".avatar-charm", b".sr-ready", b".sr-in", b".toc-slider", b".cat-slider", b".lb-slide-next", b"lockShake", b"jellyPop", b".comments-skeleton", b".giscus-host", b".gal-media", b".gal-hd-pill", b".like-spark", b".bgm-eq", b".footer-star", b".is-article-enter", b".is-opening", b".is-filtering", b"articleCardEnter", b".md-spoiler", b".md-callout", b".md-table", b".task-item", b".post-lock-card", b".lock-badge", b".hl-kw", b".lightbox", b".lightbox-badge", b".prose-video", b".pjax-loader", b".post-grid", b".pin-badge", b".gallery-masonry", b".bgm-dock", b"visibility: hidden", b".draft-preview-banner", b".like-btn", b".related-card", b".resume-pill", b".cmd-quick-row", b".toc-desktop", b".toc-mobile", b".toc-sheet", b".article-fabs", b".cmd-modal", b".font-size-ctrl", b".sky-toast", b".search-hl", b".archive-year", b".comments-card"):
+        for required_css in (b"hover: hover", b"contain: layout style", b".sky-ambient", b".cloud-wave-back", b".hero-star", b".avatar-charm", b".sr-ready", b".sr-in", b".toc-slider", b".cat-slider", b".lb-slide-next", b"lockShake", b"jellyPop", b".comments-skeleton", b".giscus-host", b".gal-img", b".gal-card", b".like-spark", b".bgm-eq", b".footer-star", b".is-article-enter", b".is-opening", b".is-filtering", b"articleCardEnter", b".md-spoiler", b".md-callout", b".md-table", b".task-item", b".post-lock-card", b".lock-badge", b".hl-kw", b".lightbox", b".lightbox-badge", b".prose-video", b".pjax-loader", b".post-grid", b".pin-badge", b".gallery-masonry", b".bgm-dock", b"visibility: hidden", b".draft-preview-banner", b".like-btn", b".related-card", b".resume-pill", b".cmd-quick-row", b".toc-desktop", b".toc-mobile", b".toc-sheet", b".article-fabs", b".cmd-modal", b".font-size-ctrl", b".sky-toast", b".search-hl", b".archive-year", b".comments-card"):
             assert required_css in css_rules, f"missing expected UI CSS rule: {required_css!r}"
 
-        st_js, _, js_v28 = http_req("/static/sky-ribbon.js?v=28")
+        st_js, _, js_asset = http_req("/static/sky-ribbon.js?v=31")
         assert_eq(st_js, 200, "versioned static js 200")
-        for required_js in (b"img-lightbox", b"extractOrigUrl", b"loadedOrigs", b"zoomLightboxAt", b"preloadAdjacent", b"enhanceVideos", b"highlightCodeEl", b"enhanceSpoilers", b"initPostUnlock", b"initGallery", b"initArticleStats", b"initRelatedPosts", b"initReadingResume", b"initHomeEnhancements", b"syncThemeColor", b"initBgmPlayer", b"pauseBgm", b"ring-progress", b"pjax-loader", b"initArticleExtras", b"initArchiveYears", b"initComments", b"warmGiscus", b"syncGiscusTheme", b"setLightboxZoom", b"showToast", b"highlightText", b"openCmdSearch", b"openTocSheet", b"applyFontSize", b"scrollMemo", b"touchstart", b"pointerenter", b"scheduleMetrics", b"runWhenIdle", b"fetchJsonCached", b"patchStatsCache", b"navSeq", b"initScrollReveal", b"initCardSpotlight", b"burstLikeHearts", b"moveTocSlider", b"triggerArticleEnter", b"filterHomeCategory", b"syncCatSlider", b"lb-slide-next", b"is-shake", b"is-opening", b"bgm-eq", b"gal-hd-pill"):
-            assert required_js in js_v28, f"missing expected UI JS feature: {required_js!r}"
-        assert b"'data-loading', 'lazy'" not in js_v28, "Giscus must not double-lazy-delay comments!"
+        for required_js in (b"img-lightbox", b"extractOrigUrl", b"loadedOrigs", b"zoomLightboxAt", b"cancelLightboxRequest", b"enhanceVideos", b"highlightCodeEl", b"enhanceSpoilers", b"initPostUnlock", b"initGallery", b"initArticleStats", b"initRelatedPosts", b"initReadingResume", b"initHomeEnhancements", b"syncThemeColor", b"initBgmPlayer", b"pauseBgm", b"ring-progress", b"pjax-loader", b"initArticleExtras", b"initArchiveYears", b"initComments", b"warmGiscus", b"syncGiscusTheme", b"setLightboxZoom", b"showToast", b"highlightText", b"openCmdSearch", b"openTocSheet", b"applyFontSize", b"scrollMemo", b"touchstart", b"pointerenter", b"scheduleMetrics", b"runWhenIdle", b"fetchJsonCached", b"patchStatsCache", b"navSeq", b"initScrollReveal", b"initCardSpotlight", b"burstLikeHearts", b"moveTocSlider", b"triggerArticleEnter", b"filterHomeCategory", b"syncCatSlider", b"lb-slide-next", b"is-shake", b"is-opening", b"bgm-eq", b"data-gal-idx"):
+            assert required_js in js_asset, f"missing expected UI JS feature: {required_js!r}"
+        assert b"giscus.app/client.js" not in js_asset and b"data-load-comments" in js_asset
         st_mf, h_mf, b_mf = http_req("/static/manifest.json?v=1")
         assert_eq(st_mf, 200, "GET /static/manifest.json?v=1")
         assert "application/json" in h_mf.get("Content-Type", "") and "immutable" in h_mf.get("Cache-Control", "") and json.loads(b_mf)["display"] == "standalone"
@@ -486,13 +532,25 @@ def test_server():
         st, hdrs, st_page = http_req("/studio")
         assert_eq(st, 200, "GET /studio")
         assert "no-store" in hdrs.get("Cache-Control", ""), "studio page must be no-store"
+        studio_csp = hdrs.get("Content-Security-Policy", "")
+        assert "script-src 'self';" in studio_csp and "frame-ancestors 'none';" in studio_csp
         st_txt = st_page.decode("utf-8")
+        studio_sources = local_script_sources(st_txt)
+        assert_eq(studio_sources, ["/static/sky-theme-init.js?v=1", "/static/studio.js?v=12"], "Studio scripts in execution order")
+        for src in studio_sources:
+            status, headers, body = http_req(src)
+            assert status == 200 and "javascript" in headers["Content-Type"] and body
+        st_code = body.decode("utf-8")
         assert "作者秘密写作室" in st_txt
         assert "crop-modal" in st_txt and "crop-stage" in st_txt and "tab-settings" in st_txt, "studio UI features missing"
-        for required_st in ("draft-restore-bar", "upload-progress-wrap", "posts-filter-bar", "posts-stats-badge", "posts-sort", "studio-theme-btn", "word-count-badge", "data-toggle-draft", "data-toggle-pin", "f-pinned", "tab-gallery", "tab-media", "tab-bgm", "media-clean-btn", "backup-download-btn", "media-picker-modal", "auto-summary-btn", "tag-suggest-chips", "toggle-pass-btn"):
+        for marker in ('data-tab="visitors"', 'id="visitor-search-form"', 'id="visitor-list"', 'id="visitor-next"'):
+            assert marker in st_txt, "Studio visitor management controls missing"
+        for required_st in ("draft-restore-bar", "upload-progress-wrap", "posts-filter-bar", "posts-stats-badge", "posts-sort", "studio-theme-btn", "word-count-badge", "f-pinned", "tab-gallery", "tab-media", "tab-bgm", "media-clean-btn", "backup-download-btn", "media-picker-modal", "auto-summary-btn", "tag-suggest-chips", "toggle-pass-btn"):
             assert required_st in st_txt, f"missing Studio UX feature: {required_st}"
+        for behavior in ("data-toggle-draft", "data-toggle-pin", "payload.current_password"):
+            assert behavior in st_code, f"missing Studio behavior: {behavior}"
         for removed_st in ("tab-moments", "tab-about", "mom-compose-box", "save-about-btn"):
-            assert removed_st not in st_txt, f"removed Studio UI must not remain: {removed_st}"
+            assert removed_st not in st_txt and removed_st not in st_code, f"removed Studio UI must not remain: {removed_st}"
 
         # Must block unauthenticated Studio API requests (including forged raw SHA256 hash cookie!)
         forged_hdr = {"Cookie": f"asmblog_studio={test_hash}"}
@@ -519,29 +577,43 @@ def test_server():
             assert_eq(st_rme, 404, f"removed endpoint {rm_ep} must return 404")
 
         # Wrong passphrase rejected
-        st_bad, _, _ = http_req(
+        st_bad, h_bad, b_bad = http_req(
             "/api/studio/login",
             method="POST",
             headers={"Content-Type": "application/json"},
             data=json.dumps({"password": "wrong-password"}).encode(),
         )
         assert_eq(st_bad, 401, "wrong studio password")
+        assert_eq(h_bad.get("X-AsmBlog-Password-Failure"), "studio", "confirmed author failure")
+        assert_password_reply(h_bad, b_bad)
 
         # Correct passphrase succeeds, sets random 64-hex token != sha256(pass), auto-adds Secure over HTTPS
-        st_ok, h_ok, _ = http_req(
+        st_ok, h_ok, b_ok = http_req(
             "/api/studio/login",
             method="POST",
             headers={"Content-Type": "application/json", "X-Forwarded-Proto": "https"},
             data=json.dumps({"password": test_pass}).encode(),
         )
         assert_eq(st_ok, 200, "studio login 200")
+        assert_eq(h_ok.get("X-AsmBlog-Password-Success"), "studio", "verified author")
+        assert_password_reply(h_ok, b_ok)
         set_ck = h_ok.get("Set-Cookie", "")
-        assert "asmblog_studio=" in set_ck and "HttpOnly" in set_ck and "Secure" in set_ck, f"bad auth cookie: {set_ck}"
+        assert all(flag in set_ck for flag in ("asmblog_studio=", "HttpOnly", "Secure", "SameSite=Strict")), "Studio cookie lacks required flags"
         ck_pair = set_ck.split(";", 1)[0]
         tok_val = ck_pair.split("=", 1)[1]
         assert_eq(len(tok_val), 64, "session token length")
         assert tok_val != test_hash, "session token must be random, NOT raw password SHA-256!"
         cookie_hdr = {"Cookie": ck_pair}
+        for session_headers, expected_status in (({}, 401), (cookie_hdr, 200)):
+            st_session, h_session, body_session = http_req("/api/studio/session", headers=session_headers)
+            assert_eq(st_session, expected_status, "session probe")
+            assert "no-store" in h_session.get("Cache-Control", "")
+            assert "Set-Cookie" not in h_session
+            assert "X-AsmBlog-Password-Failure" not in h_session and "X-AsmBlog-Password-Success" not in h_session
+            assert "X-AsmBlog-Password-Reply" not in h_session
+            if st_session == 200:
+                assert_eq(json.loads(body_session), {"ok": True}, "session probe reveals only validity")
+        check_studio_content_limit(cookie_hdr)
 
         # Reject fake non-image upload
         st_f, _, _ = http_req(
@@ -570,11 +642,12 @@ def test_server():
         uploaded_disk_path = os.path.join(SITE, "content", up_url.lstrip("/"))
         temp_files.append(uploaded_disk_path)
 
-        st_img, img_hdrs, img_bytes = http_req(up_url)
+        assert_eq(http_req(up_url)[0], 404, "unpublished upload is private")
+        st_img, img_hdrs, img_bytes = http_req(up_url, headers=cookie_hdr)
         assert_eq(st_img, 200, "serve uploaded PNG")
         assert_eq(img_bytes, tiny_png, "uploaded PNG bytes match")
         assert "image/png" in img_hdrs.get("Content-Type", "")
-        assert "immutable" in img_hdrs.get("Cache-Control", "")
+        assert "no-store" in img_hdrs.get("Cache-Control", "")
         assert img_hdrs.get("Accept-Ranges") == "bytes", f"missing Accept-Ranges: {img_hdrs}"
 
         # Verify large 2 MiB upload releases physical RX pages back to kernel via madvise(MADV_DONTNEED)
@@ -637,28 +710,28 @@ def test_server():
         temp_files.append(os.path.join(SITE, "content", vid_url.lstrip("/")))
 
         # Verify video MIME + full 200 + RFC 9110 Range 206 Partial Content + 416
-        st_vf, vh_f, vb_f = http_req(vid_url)
+        st_vf, vh_f, vb_f = http_req(vid_url, headers=cookie_hdr)
         assert_eq(st_vf, 200, "GET video 200")
         assert_eq(vb_f, vid_all, "full video bytes match")
         assert "video/mp4" in vh_f.get("Content-Type", ""), f"bad video mime: {vh_f}"
         assert vh_f.get("Accept-Ranges") == "bytes"
 
-        st_r1, hr1, br1 = http_req(vid_url, headers={"Range": "bytes=0-15"})
+        st_r1, hr1, br1 = http_req(vid_url, headers={**cookie_hdr, "Range": "bytes=0-15"})
         assert_eq(st_r1, 206, "Range 0-15 -> 206")
         assert_eq(br1, vid_all[:16], "Range 0-15 bytes")
         assert_eq(hr1.get("Content-Range"), f"bytes 0-15/{len(vid_all)}", "Content-Range 0-15")
 
-        st_r2, hr2, br2 = http_req(vid_url, headers={"Range": "bytes=20-"})
+        st_r2, hr2, br2 = http_req(vid_url, headers={**cookie_hdr, "Range": "bytes=20-"})
         assert_eq(st_r2, 206, "Range 20- -> 206")
         assert_eq(br2, vid_all[20:], "Range 20- bytes")
         assert_eq(hr2.get("Content-Range"), f"bytes 20-{len(vid_all)-1}/{len(vid_all)}", "Content-Range 20-")
 
-        st_r3, hr3, br3 = http_req(vid_url, headers={"Range": "bytes=-10"})
+        st_r3, hr3, br3 = http_req(vid_url, headers={**cookie_hdr, "Range": "bytes=-10"})
         assert_eq(st_r3, 206, "Range -10 -> 206")
         assert_eq(br3, vid_all[-10:], "Range -10 bytes")
         assert_eq(hr3.get("Content-Range"), f"bytes {len(vid_all)-10}-{len(vid_all)-1}/{len(vid_all)}", "Content-Range -10")
 
-        st_r4, hr4, _ = http_req(vid_url, headers={"Range": "bytes=999999-"})
+        st_r4, hr4, _ = http_req(vid_url, headers={**cookie_hdr, "Range": "bytes=999999-"})
         assert_eq(st_r4, 416, "Out-of-bounds Range -> 416")
         assert_eq(hr4.get("Content-Range"), f"bytes */{len(vid_all)}", "Content-Range 416")
 
@@ -729,15 +802,27 @@ def test_server():
         # 1) Curated Gallery save & public read (+ reject truncated/mismatched JSON)
         for ep, bad_j in [
             ("/api/studio/gallery", b'[{"id":"truncated"'),
+            ("/api/studio/gallery", b'[{"url":"truncated}]'),
             ("/api/studio/bgm", b'[{}'),
         ]:
             st_tj, _, _ = http_req(ep, method="POST", headers={**cookie_hdr, "Content-Type": "application/json"}, data=bad_j)
             assert_eq(st_tj, 400, f"{ep} must reject truncated/mismatched JSON")
 
-        gal_data = [{"id": "g1", "url": up_url, "title": "晴空美少女", "tag": "原画", "note": "精选测试", "date": "2026-11-26"}]
+        gal_data = [
+            {"id": "g1", "url": up_url, "title": "private-local-filename", "tag": "原画", "note": "精选测试", "date": "2026-11-26"},
+            {"url": up_url, "width": 640, "height": 480, "title": "作者旧标题", "publicTitle": '标题 "晴空"', "extra": {"title": "private-local-filename"}},
+        ]
         st_gs, _, _ = http_req("/api/studio/gallery", method="POST", headers={**cookie_hdr, "Content-Type": "application/json"}, data=json.dumps(gal_data).encode())
         assert_eq(st_gs, 200, "POST /api/studio/gallery")
-        assert_eq(json.loads(http_req("/gallery.json")[2])[0]["title"], "晴空美少女", "GET /gallery.json")
+        public_gallery = json.loads(http_req("/gallery.json")[2])
+        assert "title" not in public_gallery[0]
+        assert_eq(public_gallery[0]["note"], "精选测试", "gallery retains captions")
+        assert_eq(public_gallery[1], {"url": up_url, "width": 640, "height": 480, "title": '标题 "晴空"'}, "explicit public title")
+        assert_eq(http_req("/api/studio/gallery")[0], 401, "private gallery requires login")
+        st_private, h_private, private_body = http_req("/api/studio/gallery", headers=cookie_hdr)
+        assert_eq(st_private, 200, "author gallery")
+        assert "no-store" in h_private.get("Cache-Control", "")
+        assert_eq(json.loads(private_body), gal_data, "author retains original titles")
         assert "精选画廊" in http_req("/gallery/")[2].decode("utf-8")
 
         # 2) Audio MP3 upload + audio/mpeg MIME + Range 206 + BGM playlist save
@@ -748,7 +833,7 @@ def test_server():
         assert aud_url.endswith(".mp3"), f"expected .mp3 url, got {aud_url}"
         aud_disk = os.path.join(SITE, "content", aud_url.lstrip("/"))
         temp_files.append(aud_disk)
-        st_am, ah_m, ab_m = http_req(aud_url, headers={"Range": "bytes=0-9"})
+        st_am, ah_m, ab_m = http_req(aud_url, headers={**cookie_hdr, "Range": "bytes=0-9"})
         assert_eq(st_am, 206, "audio Range 206")
         assert "audio/mpeg" in ah_m.get("Content-Type", ""), f"bad audio mime: {ah_m}"
         assert_eq(ab_m, fake_mp3[:10], "audio range bytes")
@@ -779,7 +864,6 @@ def test_server():
         assert_eq(sa_obj["total_likes"], 5, "total_likes (4 + 1, bad line skipped)")
         assert_eq(http_req("/api/stats/view", method="POST", headers={"Content-Type": "application/json"}, data=json.dumps({"slug": "no-such-slug"}).encode())[0], 404, "nonexistent slug view -> 404")
         assert_eq(http_req("/api/stats/view", method="POST", headers={"Content-Type": "application/json"}, data=json.dumps({"slug": "../evil"}).encode())[0], 400, "unsafe slug view -> 400")
-        assert os.path.isfile(stats_path) and "welcome-to-asmblog 8 4" in open(stats_path, encoding="utf-8").read()
 
         # 3d) Author Draft Live Preview (404 for guests, 200 no-store with banner for logged-in author!)
         draft_payload = {
@@ -823,6 +907,8 @@ def test_server():
         # 5) One-Click Full Site Backup (.tar POSIX ustar streaming via sendfile)
         st_bk, h_bk, bk_bytes = http_req("/api/studio/backup", headers=cookie_hdr)
         assert_eq(st_bk, 200, "GET /api/studio/backup")
+        with open(stats_path, encoding="utf-8") as persisted:
+            assert "welcome-to-asmblog 8 4" in persisted.read()
         assert "application/x-tar" in h_bk.get("Content-Type", ""), f"bad backup mime: {h_bk}"
         assert "no-store" in h_bk.get("Cache-Control", "")
         assert ".tar" in h_bk.get("Content-Disposition", "")
@@ -890,7 +976,29 @@ def test_server():
         sg_obj = json.loads(sg_body)
         assert_eq(sg_obj["studio_path"], "/studio")
 
-        st_ss, _, ss_body = http_req(
+        settings_headers = {**cookie_hdr, "Content-Type": "application/json"}
+        for attempted, expected_status in (
+            ({"new_password": "new-strong-pass"}, 403),
+            ({"new_password": "new-strong-pass", "current_password": "mistyped-current"}, 403),
+            ({"new_password": "too-short", "current_password": test_pass}, 400),
+            ({"new_password": "a" * 256, "current_password": test_pass}, 400),
+        ):
+            with open(tmp_cfg_path, "rb") as settings_file:
+                before = settings_file.read()
+            status, validation_headers, validation_body = http_req("/api/studio/settings", "POST", settings_headers, json.dumps(attempted).encode())
+            assert_eq(status, expected_status, "password change validation")
+            assert_eq(validation_headers.get("X-AsmBlog-Password-Failure"), "studio" if attempted.get("current_password") == "mistyped-current" else None, "only checked passwords count")
+            assert "X-AsmBlog-Password-Success" not in validation_headers
+            if attempted.get("current_password") == "mistyped-current":
+                assert_password_reply(validation_headers, validation_body)
+            else:
+                assert "X-AsmBlog-Password-Reply" not in validation_headers
+            with open(tmp_cfg_path, "rb") as settings_file:
+                assert settings_file.read() == before, "failed rotation must leave configuration intact"
+        other_status, other_headers, _ = http_req("/api/studio/login", "POST", {"Content-Type": "application/json"}, json.dumps({"password": test_pass}).encode())
+        assert_eq(other_status, 200, "second author session")
+        other_session = {"Cookie": other_headers["Set-Cookie"].split(";", 1)[0]}
+        st_ss, ss_headers, ss_body = http_req(
             "/api/studio/settings",
             method="POST",
             headers={**cookie_hdr, "Content-Type": "application/json"},
@@ -902,10 +1010,16 @@ def test_server():
                 "giscus_repo_id": "R_kgDOTest123",
                 "giscus_category": "General",
                 "giscus_category_id": "DIC_kwDOTest456",
+                "current_password": test_pass,
                 "new_password": "new-strong-pass",
             }).encode(),
         )
         assert_eq(st_ss, 200, "POST /api/studio/settings")
+        assert_eq(ss_headers.get("X-AsmBlog-Password-Success"), "studio", "verified password change")
+        assert_password_reply(ss_headers, ss_body)
+        assert_eq(http_req("/api/studio/settings", headers=other_session)[0], 401, "password rotation revokes other sessions")
+        with open(tmp_cfg_path, encoding="utf-8") as saved_config:
+            assert "bind_address = 127.0.0.1" in saved_config.read().splitlines()
         assert_eq(json.loads(ss_body)["studio_path"], "/my-secret-room")
 
         # Verify instant hot-reload of appearance, Giscus comments & custom studio_path (old /studio -> 404!)
@@ -917,8 +1031,9 @@ def test_server():
         assert_eq(sg_after["giscus_repo"], "snlyj/asmblog")
         assert_eq(sg_after["giscus_category_id"], "DIC_kwDOTest456")
         assert_eq(http_req("/studio")[0], 404, "old /studio must 404 after studio_path changed")
-        st_sr, _, b_sr = http_req("/my-secret-room")
+        st_sr, room_headers, b_sr = http_req("/my-secret-room")
         assert_eq(st_sr, 200, "new custom studio_path must return 200")
+        assert_eq(room_headers.get("Content-Security-Policy"), studio_csp, "Studio policy follows configured path")
         assert b"studio-overview" in b_sr and b"f-post-pass" in b_sr and b"quick-mom-btn" not in b_sr, "Studio overview/lock UI mismatch"
 
         # 8b. v1.6.0 Rich Markdown Extensions (Table + Spoiler + Strikethrough + Task Lists + Callouts + XSS)
@@ -1006,13 +1121,15 @@ def test_server():
         assert secret_needle in b_au.decode("utf-8") and 'id="post-lock-card"' not in b_au.decode("utf-8"), "author should bypass lock gate"
 
         # Wrong password -> 401
-        st_wp, _, _ = http_req(
+        st_wp, h_wrong_reader, b_wrong_reader = http_req(
             "/api/post/unlock",
             method="POST",
             headers={"Content-Type": "application/json"},
             data=json.dumps({"slug": "secret-diary-test", "password": "wrong-password"}).encode(),
         )
         assert_eq(st_wp, 401, "wrong post password must return 401")
+        assert_eq(h_wrong_reader.get("X-AsmBlog-Password-Failure"), "reader", "confirmed reader failure")
+        assert_password_reply(h_wrong_reader, b_wrong_reader)
 
         # Correct password -> 200 + HttpOnly per-post cookie (works with AND without trailing slash!)
         st_ok, h_ok, _ = http_req(
@@ -1023,7 +1140,7 @@ def test_server():
         )
         assert_eq(st_ok, 200, "correct post password unlock")
         ul_sc = h_ok.get("Set-Cookie", "")
-        assert "asmblog_unlock=" in ul_sc and "Path=/post/secret-diary-test;" in ul_sc and "HttpOnly" in ul_sc, f"bad unlock cookie: {ul_sc}"
+        assert "asmblog_unlock_secret-diary-test=" in ul_sc and "Path=/;" in ul_sc and "HttpOnly" in ul_sc, f"bad unlock cookie: {ul_sc}"
         ul_hdr = {"Cookie": ul_sc.split(";", 1)[0]}
 
         st_u1, h_u1, b_u1 = http_req("/post/secret-diary-test/", headers=ul_hdr)
@@ -1121,7 +1238,7 @@ def test_server():
         )
         assert_eq(st_np, 200, "login with updated password")
 
-        # Brute-force protection: 5 wrong logins trigger 429 Too Many Requests + Retry-After: 60
+        # The fifth failed password check starts a fifteen-minute cooldown.
         for i in range(4):
             st_bf, _, _ = http_req(
                 "/api/studio/login",
@@ -1130,21 +1247,32 @@ def test_server():
                 data=json.dumps({"password": f"bad-{i}"}).encode(),
             )
             assert_eq(st_bf, 401, f"wrong attempt {i+1}")
-        st_lock, h_lock, _ = http_req(
+        st_lock, h_lock, b_lock = http_req(
             "/api/studio/login",
             method="POST",
             headers={"Content-Type": "application/json"},
             data=json.dumps({"password": "bad-5"}).encode(),
         )
         assert_eq(st_lock, 429, "5th wrong attempt must return 429 lockout")
-        assert_eq(h_lock.get("Retry-After"), "60", "Retry-After header")
-        st_during, _, _ = http_req(
+        assert_eq(h_lock.get("X-AsmBlog-Password-Failure"), "studio", "the triggering comparison counts")
+        assert_password_reply(h_lock, b_lock)
+        assert_eq(h_lock.get("Retry-After"), "900", "Retry-After header")
+        st_during, h_during, _ = http_req(
             "/api/studio/login",
             method="POST",
             headers={"Content-Type": "application/json"},
             data=json.dumps({"password": "new-strong-pass"}).encode(),
         )
-        assert_eq(st_during, 429, "correct password must stay blocked during 60s lockout")
+        assert_eq(st_during, 429, "correct password must stay blocked during the cooldown")
+        assert "X-AsmBlog-Password-Failure" not in h_during and "X-AsmBlog-Password-Success" not in h_during
+        assert "X-AsmBlog-Password-Reply" not in h_during
+        st_other, _, _ = http_req(
+            "/api/studio/login",
+            method="POST",
+            headers={"Content-Type": "application/json", "X-AsmBlog-Client-IP": "2001:db8::1"},
+            data=json.dumps({"password": "new-strong-pass"}).encode(),
+        )
+        assert_eq(st_other, 200, "a different proxied client can still sign in")
 
         if os.path.exists(uploaded_disk_path):
             os.unlink(uploaded_disk_path)

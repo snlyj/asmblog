@@ -36,6 +36,7 @@ store_dirent_buf: .skip 16384
 store_file_buf:   .skip 262144
 store_html_buf:   .skip 262144
 store_path_buf:   .skip 512
+store_input_error: .quad 0         # lets SSG keep the last release on read errors
 
 .section .rodata
 dir_posts:       .asciz "content/posts"
@@ -244,8 +245,11 @@ load_categories_file:
     lea rsi, [rip + store_file_buf]
     mov edx, 16383
     call read_file_buf
+    cmp rax, -2                    # categories.txt is optional
+    je .Llcf_done
     test rax, rax
-    jle .Llcf_done
+    js .Llcf_error
+    jz .Llcf_done
     lea r12, [rip + store_file_buf]
     mov r13, rax
     xor r14, r14
@@ -280,6 +284,8 @@ load_categories_file:
     xor edx, edx          # initial count 0
     call add_or_bump_cat
     jmp .Llcf_line
+.Llcf_error:
+    mov [rip + store_input_error], rax
 .Llcf_done:
     pop r14
     pop r13
@@ -323,7 +329,7 @@ load_theme_templates:
     xor ecx, ecx
     call sys_openat
     test rax, rax
-    js .Lltt_done
+    js .Lltt_open_error
     mov [rsp + 24], rax
 
 .Lltt_dents:
@@ -331,6 +337,8 @@ load_theme_templates:
     lea rsi, [rip + store_dirent_buf]
     mov edx, 16384
     call sys_getdents64
+    cmp rax, -EINTR
+    je .Lltt_dents
     test rax, rax
     jle .Lltt_close
     mov r12, rax          # bytes
@@ -381,7 +389,7 @@ load_theme_templates:
     call read_file_buf
     pop rcx               # name_len
     test rax, rax
-    js .Lltt_entry
+    js .Lltt_file_error
 
     # Store name (without .html) and content in arena
     push rax              # file_len
@@ -415,10 +423,19 @@ load_theme_templates:
     mov [r11 + r10 + TPL_DATA_LEN], rdx
     inc qword ptr [rip + g_tpl_count]
     jmp .Lltt_entry
-
+.Lltt_file_error:
+    mov [rip + store_input_error], rax
+    jmp .Lltt_entry
 .Lltt_close:
+    test rax, rax
+    jns .Lltt_close_fd
+    mov [rip + store_input_error], rax
+.Lltt_close_fd:
     mov rdi, [rsp + 24]
     call sys_close
+    jmp .Lltt_done
+.Lltt_open_error:
+    mov [rip + store_input_error], rax
 .Lltt_done:
     add rsp, 48
     pop r15
@@ -600,7 +617,7 @@ sort_posts_desc:
     pop rbx
     ret
 
-# store_reload() -> reloads themes + posts into arena cleanly
+# store_reload() -> 0 if all inputs were read, negative errno otherwise
 .globl store_reload
 store_reload:
     push rbp
@@ -618,6 +635,7 @@ store_reload:
     sub rsp, 224
 
     call arena_reset
+    mov qword ptr [rip + store_input_error], 0
     mov qword ptr [rip + g_post_count], 0
     mov qword ptr [rip + g_pub_count], 0
     mov qword ptr [rip + g_tag_count], 0
@@ -633,7 +651,7 @@ store_reload:
     xor ecx, ecx
     call sys_openat
     test rax, rax
-    js .Lsr_finish
+    js .Lsr_open_error
     mov [rsp + 192], rax
 
 .Lsr_dents:
@@ -641,6 +659,8 @@ store_reload:
     lea rsi, [rip + store_dirent_buf]
     mov edx, 16384
     call sys_getdents64
+    cmp rax, -EINTR
+    je .Lsr_dents
     test rax, rax
     jle .Lsr_close
     mov r12, rax          # bytes
@@ -670,7 +690,10 @@ store_reload:
 
     mov rax, [rip + g_post_count]
     cmp rax, MAX_POSTS
-    jae .Lsr_entry
+    jb .Lsr_slot_available
+    mov qword ptr [rip + store_input_error], -28
+    jmp .Lsr_entry
+.Lsr_slot_available:
 
     # Build path "content/posts/<name>\0"
     push rcx
@@ -695,7 +718,7 @@ store_reload:
     lea rsi, [rsp + 56]   # shifted +8
     call sys_stat
     test rax, rax
-    js .Lsr_skip_pop
+    js .Lsr_file_error
     mov eax, [rsp + 56 + STAT_MODE]
     and eax, S_IFMT
     cmp eax, S_IFREG
@@ -704,10 +727,15 @@ store_reload:
     # read file
     lea rdi, [rip + store_path_buf]
     lea rsi, [rip + store_file_buf]
-    mov edx, 262143
+    mov edx, 262144               # one probe byte detects a truncated source
     call read_file_buf
     test rax, rax
-    js .Lsr_skip_pop
+    js .Lsr_file_error
+    cmp rax, 262144
+    jne .Lsr_complete_post
+    mov rax, -27
+    jmp .Lsr_file_error
+.Lsr_complete_post:
     mov rbx, rax          # raw_len
 
     # Allocate next post_t slot
@@ -858,19 +886,30 @@ store_reload:
     inc rbx
     jmp .Lsr_tloop
 
+.Lsr_file_error:
+    mov [rip + store_input_error], rax
 .Lsr_skip_pop:
     pop rcx
     jmp .Lsr_entry
 
 .Lsr_close:
+    test rax, rax
+    jns .Lsr_close_fd
+    mov [rip + store_input_error], rax
+.Lsr_close_fd:
     mov rdi, [rsp + 192]
     call sys_close
-
+    jmp .Lsr_finish
+.Lsr_open_error:
+    mov [rip + store_input_error], rax
 .Lsr_finish:
     call sort_posts_desc
+    call media_rebuild
+    push rax                     # includes any store input or media index error
     inc qword ptr [rip + g_reload_count]
     lea rdi, [rip + log_reloaded]
     call log_cstr
+    pop rax
 
     add rsp, 224
     pop r15
@@ -880,3 +919,5 @@ store_reload:
     pop rbx
     pop rbp
     ret
+
+.include "media_policy.inc"

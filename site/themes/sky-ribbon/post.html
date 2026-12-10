@@ -73,8 +73,7 @@
 
   <section id="related-posts" class="related-card reveal hidden" aria-label="相关文章推荐"></section>
 
-  {{^locked_view}}
-  {{#giscus_repo}}
+  {{^is_draft}}{{^is_locked}}{{#giscus_repo}}
   <section id="comments-card" class="comments-card reveal"
            data-repo="{{ giscus_repo }}"
            data-repo-id="{{ giscus_repo_id }}"
@@ -86,9 +85,9 @@
       <span class="comments-note">GitHub Discussions · 同步昼夜主题</span>
     </div>
     <div id="giscus-mount" class="giscus-mount">
-      <p class="comments-loading">正在召唤评论区…</p>
+      <p class="comments-loading">加载后会连接 Giscus，评论服务可以看到你的 IP 地址。</p>
+      <button type="button" class="cmt-retry-btn" data-load-comments>加载评论</button>
     </div>
   </section>
-  {{/giscus_repo}}
-  {{/locked_view}}
+  {{/giscus_repo}}{{/is_locked}}{{/is_draft}}
 </div>

@@ -1,0 +1,2 @@
+d /var/lib/asmblog-rootfs 0755 root root -
+d /var/lib/asmblog-encrypted-export 2750 ubuntu asmblog -

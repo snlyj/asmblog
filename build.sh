@@ -31,7 +31,9 @@ for s in "${SRCS[@]}"; do
     OBJS+=("$obj")
 done
 
-ld -static -z noexecstack -o asmblog "${OBJS[@]}"
+cc -std=c11 -O2 -Wall -Wextra -Werror -c -o build/password.o src/password.c
+cc -std=c11 -O2 -Wall -Wextra -Werror -c -o build/studio_approval.o src/studio_approval.c
+cc -static -no-pie -Wl,-z,noexecstack -o asmblog "${OBJS[@]}" build/password.o build/studio_approval.o -largon2 -pthread
 if [ "${1:-}" = "--strip" ]; then
     strip --strip-all asmblog
 fi

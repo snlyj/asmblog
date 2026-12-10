@@ -1,0 +1,52 @@
+[Unit]
+Description=AsmBlog visitor verification
+After=network.target
+Before=caddy.service
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=asmblog-visitors
+StateDirectoryMode=0700
+WorkingDirectory=/usr/lib/asmblog-trafficgate
+EnvironmentFile=/etc/asmblog-trafficgate/gate.env
+EnvironmentFile=-/etc/asmblog-watch/visitor-admin.env
+LoadCredential=studio-totp:/etc/asmblog-watch/studio-totp
+# An absent seed closes Studio while public visitor checks continue.
+SetCredential=studio-totp:unconfigured
+ExecStart=/usr/bin/python3 -I -B /usr/lib/asmblog-trafficgate/gate.py
+Restart=on-failure
+RestartSec=1s
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+LimitCORE=0
+MemoryDenyWriteExecute=yes
+MemoryMax=160M
+TasksMax=64
+RestrictAddressFamilies=AF_INET
+IPAddressDeny=any
+IPAddressAllow=localhost
+SocketBindDeny=any
+SocketBindAllow=ipv4:tcp:8091
+SystemCallArchitectures=native
+SystemCallFilter=~connect @mount @module @raw-io @reboot @swap @debug
+
+[Install]
+WantedBy=multi-user.target

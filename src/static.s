@@ -12,6 +12,10 @@ etag_hdr_pre:       .ascii "\r\nAccept-Ranges: bytes\r\nCache-Control: public, m
 .equ etag_hdr_pre_len, . - etag_hdr_pre
 etag_hdr_imm:       .ascii "\r\nAccept-Ranges: bytes\r\nCache-Control: public, max-age=31536000, immutable\r\nETag: \""
 .equ etag_hdr_imm_len, . - etag_hdr_imm
+media_hdr_private:  .ascii "\r\nAccept-Ranges: bytes\r\nCache-Control: private, no-store\r\nVary: Cookie\r\nETag: \""
+.equ media_hdr_private_len, . - media_hdr_private
+media_hdr_denied:   .asciz "\r\nCache-Control: private, no-store\r\nVary: Cookie"
+.equ media_hdr_denied_len, . - media_hdr_denied - 1
 etag_hdr_end:       .ascii "\""
 cr_hdr_pre:         .ascii "\r\nContent-Range: bytes "
 .equ cr_hdr_pre_len, . - cr_hdr_pre
@@ -300,8 +304,63 @@ handle_static:
 # handle_upload_file(rdi=conn, rsi=&req) -> serves content/uploads/<param>
 .globl handle_upload_file
 handle_upload_file:
-    mov edx, 1            # mode 1 = uploads (always immutable cache)
+    mov edx, 1            # mode 1 = uploads; policy may mark it private (mode 2)
     jmp serve_file_common
+
+# Open the validated, mutable content/uploads/... path one component at a time.
+# Pin each directory before opening its child. No component may follow a link.
+open_upload_path:
+    push rbx
+    push r12
+    push r13
+    push r14
+    mov rbx, AT_FDCWD
+    mov r12, rdi
+.Loup_component:
+    mov r13, r12
+.Loup_scan:
+    mov al, [r13]
+    test al, al
+    jz .Loup_file
+    cmp al, '/'
+    je .Loup_directory
+    inc r13
+    jmp .Loup_scan
+.Loup_directory:
+    cmp r12, r13
+    je .Loup_next                  # repeated separator within a validated path
+    mov byte ptr [r13], 0
+    mov edx, O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+    jmp .Loup_open
+.Loup_file:
+    xor r13d, r13d                 # no next component
+    mov edx, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC
+.Loup_open:
+    mov rdi, rbx
+    mov rsi, r12
+    xor ecx, ecx
+    call sys_openat
+    mov r14, rax
+    test rbx, rbx
+    js .Loup_result
+    mov rdi, rbx
+    call sys_close
+.Loup_result:
+    test r14, r14
+    js .Loup_return
+    test r13, r13
+    jz .Loup_return
+    mov rbx, r14
+.Loup_next:
+    lea r12, [r13 + 1]
+    jmp .Loup_component
+.Loup_return:
+    mov rax, r14
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
 
 # serve_file_common(rdi=conn, rsi=&req, edx=mode_0_static_1_upload)
 serve_file_common:
@@ -360,6 +419,13 @@ serve_file_common:
     jmp .Lst_path_rel
 
 .Lst_path_up:
+    lea rdi, [rsp + 216]
+    mov rsi, [rsp + 24 + SB_LEN]
+    mov rdx, r13
+    call media_access
+    test rax, rax
+    jle .Lst_private_404
+    mov [rsp + 1368], rax
     lea rdi, [rsp + 0]
     lea rsi, [rip + up_dir_prefix]
     mov edx, up_dir_prefix_len
@@ -375,14 +441,20 @@ serve_file_common:
     xor esi, esi
     call sb_byte
 
-    # Open with O_RDONLY | O_NOFOLLOW | O_CLOEXEC
+    cmp qword ptr [rsp + 1368], 0
+    je .Lst_open_static
+    lea rdi, [rsp + 536]
+    call open_upload_path
+    jmp .Lst_opened
+.Lst_open_static:
     mov rdi, AT_FDCWD
     lea rsi, [rsp + 536]
     mov edx, O_RDONLY | O_NOFOLLOW | O_CLOEXEC
     xor ecx, ecx
     call sys_openat
+.Lst_opened:
     test rax, rax
-    js .Lst_404
+    js .Lst_404_check
     mov r14, rax
 
     # fstat
@@ -398,15 +470,18 @@ serve_file_common:
 
     mov r15, [rsp + 72 + STAT_SIZE]
 
-    # Use long-term immutable cache for uploads (mode==1) or versioned URLs (?v=...)
+    # Revalidate public uploads so removal/publication changes take effect.
     lea rdi, [rsp + 48]
     lea rsi, [rsp + 1048]
     mov edx, 287
     call sb_init
-    cmp qword ptr [rsp + 1368], 0
-    jne .Lst_cc_imm
+    cmp qword ptr [rsp + 1368], 2
+    je .Lst_cc_private
+    cmp qword ptr [rsp + 1368], 1
+    je .Lst_cc_public
     cmp qword ptr [r13 + REQ_QUERY_LEN], 0
     jnz .Lst_cc_imm
+.Lst_cc_public:
     lea rdi, [rsp + 48]
     lea rsi, [rip + etag_hdr_pre]
     mov edx, etag_hdr_pre_len
@@ -416,6 +491,12 @@ serve_file_common:
     lea rdi, [rsp + 48]
     lea rsi, [rip + etag_hdr_imm]
     mov edx, etag_hdr_imm_len
+    call sb_mem
+    jmp .Lst_cc_done
+.Lst_cc_private:
+    lea rdi, [rsp + 48]
+    lea rsi, [rip + media_hdr_private]
+    mov edx, media_hdr_private_len
     call sb_mem
 .Lst_cc_done:
     mov rbx, [rsp + 48 + SB_LEN]
@@ -438,6 +519,8 @@ serve_file_common:
     call sb_byte
 
     # Compare If-None-Match against quoted ETag (RFC 9110 weak comparison)
+    cmp qword ptr [rsp + 1368], 2
+    je .Lst_send_file
     cmp qword ptr [r13 + REQ_ETAG_PTR], 0
     je .Lst_send_file
     mov rdx, [rsp + 48 + SB_LEN]
@@ -516,6 +599,11 @@ serve_file_common:
     mov rdi, r14
     call sys_close
     lea rdi, [rsp + 48]; lea rsi, [rsp + 1048]; mov edx, 287; call sb_init
+    cmp qword ptr [rsp + 1368], 2
+    jne .Lst_416_range
+    lea rdi, [rsp + 48]; lea rsi, [rip + media_hdr_denied]
+    mov edx, media_hdr_denied_len; call sb_mem
+.Lst_416_range:
     lea rdi, [rsp + 48]; lea rsi, [rip + cr_hdr_416]; mov edx, cr_hdr_416_len; call sb_mem
     lea rdi, [rsp + 48]; mov rsi, r15; call sb_uint
     lea rdi, [rsp + 48]; xor esi, esi; call sb_byte
@@ -555,11 +643,24 @@ serve_file_common:
 .Lst_close_404:
     mov rdi, r14
     call sys_close
+.Lst_404_check:
+    cmp qword ptr [rsp + 1368], 0
+    jne .Lst_private_404
 .Lst_404:
     mov rdi, r12
     lea rsi, [rip + st_404]
     lea rdx, [rip + msg_notfound]
     call http_send_error
+    jmp .Lst_done
+
+.Lst_private_404:
+    mov rdi, r12
+    lea rsi, [rip + st_404]
+    lea rdx, [rip + ct_txt]
+    lea rcx, [rip + msg_notfound]
+    mov r8d, 13                  # "404 Not Found"
+    lea r9, [rip + media_hdr_denied]
+    call http_send_resp
     jmp .Lst_done
 
 .Lst_403:

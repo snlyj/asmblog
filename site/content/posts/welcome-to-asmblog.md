@@ -1,35 +1,32 @@
 ---
-title: "欢迎使用 AsmBlog：纯 x86-64 汇编个人静态博客"
+title: "欢迎使用 AsmBlog：用 Markdown 写个人博客"
 slug: welcome-to-asmblog
 date: 2026-11-24
 category: "日常随笔"
 tags: asmblog, 静态博客, linux
-summary: "无需数据库、无需登录后台、零 libc 依赖——直接用 Markdown 写作，用纯 x86-64 汇编构建与托管你的个人静态博客。"
+summary: "用 Markdown 写文章，通过内置服务器预览，或导出为静态站点。AsmBlog 的核心使用 x86-64 汇编编写，文章直接保存在文件中。"
 draft: false
 ---
 
-## 为什么选择纯汇编静态博客？
+## 文章存在哪里？
 
-AsmBlog 是专为单人写作打造的**纯 x86-64 Linux 汇编静态博客框架**。整个可执行文件直接通过 Linux `syscall` 与内核交互，不依赖 `glibc`、不依赖任何第三方动态库，也没有登录、评论、数据库等额外攻击面。
-
-> 写文章只需要打开编辑器编写本地 `.md` 文件，保存即可生效或一键导出完整静态站点。
+AsmBlog 把每篇文章保存为一个 Markdown 文件。你可以在本地编辑器里写作，也可以配置作者后台，在浏览器里编辑草稿。网站的公开内容可以由内置服务器托管，也可以导出后发布到静态主机。
 
 ## 日常写作流程
 
-1. 创建一篇新文章：
+1. 在仓库根目录为示例站点创建一篇文章。
 
 ```bash
-asmblog new my-first-note "我的第一篇随笔"
+./asmblog new my-first-note "我的第一篇随笔" -d site
 ```
 
-2. 用 `vim` / `nano` 或通过 SFTP/Git 编辑 `content/posts/my-first-note.md`。
-3. 两种发布方式任选其一：
-   - **直接实时托管（当前服务器已开启）**：`asmblog serve` 内置 `inotify` 文件监听，保存 `.md` 文件的瞬间自动重新解析并渲染，无需重启进程。
-   - **一键导出纯静态站点**：运行 `asmblog build`，在 `dist/` 目录生成包含所有 HTML、Sitemap、静态搜索索引和 CSS/JS 的纯静态网站，可随时上传到 Nginx、Cloudflare Pages 或 GitHub Pages。
+2. 用 `vim` 或 `nano` 编辑 `site/content/posts/my-first-note.md`，也可以通过 SFTP 或 Git 同步。还在写作时，可以把文件开头的 `draft` 改为 `true`，定稿后再改回 `false`。
+3. 运行 `./asmblog serve -d site` 在线预览。服务器通过 `inotify` 监听文章改动，保存后刷新页面即可看到更新。
+4. 如果使用静态托管，运行 `./asmblog build -d site`，将 `site/dist/` 中的文件发布到网站根目录。
 
 ## 核心特性一览
 
-- **零依赖静态 ELF**：单文件二进制直接运行于 x86-64 Linux，常驻内存仅几 MB。
+- **静态可执行文件**。构建时将 C 运行库与 libargon2 一并链接到 `asmblog`，生成的程序可在 x86-64 Linux 上运行。
 - **完整静态生成 (`asmblog build`)**：生成首页、分页、文章页、画廊页、归档页、标签页、搜索页、`search-index.json`、`sitemap.xml` 与 `404.html`。
 - **高性能内置静态服务器 (`asmblog serve`)**：基于 `epoll` 非阻塞事件循环、HTTP/1.1 Keep-Alive、`ETag / 304` 与内核 `sendfile` 零拷贝。
-- **主题可自由定制**：修改 `themes/default/` 下的 HTML 模板和 CSS 样式，无需重新编译汇编代码。
+- **主题可自由定制**。示例使用 `site/themes/sky-ribbon/` 中的 HTML 模板和 CSS 样式，修改主题无需重新编译程序。

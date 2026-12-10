@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh AsmBlog hosting networks daily
+
+[Timer]
+OnCalendar=*-*-* 02:30:00 UTC
+RandomizedDelaySec=20min
+Persistent=yes
+
+[Install]
+WantedBy=timers.target

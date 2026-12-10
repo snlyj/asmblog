@@ -18,6 +18,7 @@ fm_k_pinned:    .ascii "pinned"
 fm_k_cover:     .ascii "cover"
 fm_k_category:  .ascii "category"
 fm_k_pass_sha:  .ascii "password_sha256"
+fm_invalid_hash: .fill 64, 1, '!'
 fm_v_true:      .ascii "true"
 fm_v_one:       .ascii "1"
 
@@ -487,50 +488,25 @@ parse_frontmatter:
     call xslice_eq_ci
     test eax, eax
     jz .Lpf_kv_done
-    cmp qword ptr [rsp + 0], 64
-    jne .Lpf_kv_done
-    # Validate all 64 bytes are hex digits [0-9a-fA-F]
+    cmp qword ptr [rsp + 0], 0
+    je .Lpf_kv_done
+    # A nonempty malformed/uncopyable verifier must keep the article locked.
+    lea rax, [rip + fm_invalid_hash]
+    mov [r14 + POST_PASS_PTR], rax
+    mov qword ptr [r14 + POST_PASS_LEN], 64
     mov rdi, [rsp + 8]
-    xor ecx, ecx
-.Lpf_hex_chk:
-    cmp ecx, 64
-    jae .Lpf_hex_ok
-    movzx eax, byte ptr [rdi + rcx]
-    cmp al, '0'
-    jb .Lpf_kv_done
-    cmp al, '9'
-    jbe .Lpf_hex_next
-    or al, 0x20
-    cmp al, 'a'
-    jb .Lpf_kv_done
-    cmp al, 'f'
-    ja .Lpf_kv_done
-.Lpf_hex_next:
-    inc ecx
-    jmp .Lpf_hex_chk
-.Lpf_hex_ok:
+    mov rsi, [rsp + 0]
+    call password_format
+    test eax, eax
+    jz .Lpf_kv_done
     mov rdi, [rsp + 8]
-    mov esi, 64
+    mov rsi, [rsp + 0]
     call arena_dup
     test rax, rax
     jz .Lpf_kv_done
-    xor ecx, ecx
-.Lpf_hex_lc:
-    cmp ecx, 64
-    jae .Lpf_hex_store
-    mov dl, [rax + rcx]
-    cmp dl, 'A'
-    jb .Lpf_hex_lcn
-    cmp dl, 'F'
-    ja .Lpf_hex_lcn
-    or dl, 0x20
-    mov [rax + rcx], dl
-.Lpf_hex_lcn:
-    inc ecx
-    jmp .Lpf_hex_lc
-.Lpf_hex_store:
     mov [r14 + POST_PASS_PTR], rax
-    mov qword ptr [r14 + POST_PASS_LEN], 64
+    mov rax, [rsp + 0]
+    mov [r14 + POST_PASS_LEN], rax
 
 .Lpf_kv_done:
     add rsp, 32

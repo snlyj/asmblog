@@ -18,7 +18,8 @@
       {{^cover}}<div class="ribbon-corner" aria-hidden="true"><span>★</span></div>{{/cover}}
       {{#cover}}
       <a class="post-cover-link" href="/post/{{ slug }}/">
-        <img class="post-cover" src="{{ cover }}" alt="{{ title }}" loading="lazy" decoding="async">
+        <img class="post-cover" data-src="{{ cover }}" width="320" height="180" alt="{{ title }}" decoding="async" hidden>
+        <noscript><img class="post-cover" src="{{ cover }}" width="320" height="180" alt="{{ title }}" loading="lazy" decoding="async"></noscript>
       </a>
       {{/cover}}
       <div class="post-body">

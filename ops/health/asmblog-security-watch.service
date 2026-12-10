@@ -1,0 +1,23 @@
+[Unit]
+Description=Summarize AsmBlog health and security events
+After=asmblog-health.service fail2ban.service
+
+[Service]
+Type=oneshot
+Group=ubuntu
+StateDirectory=asmblog-security-watch
+StateDirectoryMode=0750
+UMask=0027
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/asmblog-health/security.py
+TimeoutStartSec=35s
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+ProtectHome=tmpfs
+BindReadOnlyPaths=/home/ubuntu/asmblog/site/themes/sky-ribbon:/home/ubuntu/asmblog/site/themes/sky-ribbon
+ProtectSystem=strict
+ReadWritePaths=/var/lib/asmblog-monitor-signal
+PrivateDevices=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+InaccessiblePaths=-/etc/asmblog-domain -/var/lib/caddy

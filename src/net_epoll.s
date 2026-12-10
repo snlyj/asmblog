@@ -27,8 +27,10 @@ cur_req:         .skip REQ_SIZE
 inotify_th_path: .skip 256
 
 .section .rodata
-log_start_1:     .asciz "[asmblog] listening on http://0.0.0.0:"
-log_start_2:     .asciz " (pure x86-64 asm, epoll+inotify)\n"
+log_start_1:     .asciz "[asmblog] listening on http://"
+log_colon:       .asciz ":"
+log_bind_config: .asciz "[asmblog] ERROR: bind_address must be a dotted IPv4 address\n"
+log_start_2:     .asciz " (x86-64 assembly core, epoll+inotify)\n"
 log_bind_err:    .asciz "[asmblog] ERROR: failed to bind port\n"
 log_stop:        .asciz "[asmblog] graceful shutdown complete\n"
 log_sighup:      .asciz "[asmblog] SIGHUP received -> reloading store\n"
@@ -545,6 +547,14 @@ server_run:
     push r15
     sub rsp, 64           # [rsp+0..15]=sockaddr_in, [rsp+16..19]=optval, [rsp+24..35]=epoll_event, [rsp+40..63]=port sb
 
+    cmp dword ptr [rip + g_cfg_bind_valid], 0
+    jne .Lsr_start
+    lea rdi, [rip + log_bind_config]
+    call log_cstr
+    mov eax, 1
+    jmp .Lsr_ret
+.Lsr_start:
+
     call mono_sec
     mov [rip + g_start_sec], rax
     call conn_init_pool
@@ -598,6 +608,8 @@ server_run:
     mov rax, [rip + g_cfg_port]
     rol ax, 8             # htons
     mov word ptr [rsp + 2], ax
+    mov eax, [rip + g_cfg_bind_ip]
+    mov [rsp + 4], eax
 
     mov rdi, [rip + g_listen_fd]
     mov rsi, rsp
@@ -652,6 +664,8 @@ server_run:
 
 .Lsr_log_up:
     lea rdi, [rip + log_start_1]; call log_cstr
+    lea rdi, [rip + g_cfg_bind_text]; call log_cstr
+    lea rdi, [rip + log_colon]; call log_cstr
     lea rdi, [rsp + 40]; lea rsi, [rip + inotify_th_path]; mov edx, 31; call sb_init
     lea rdi, [rsp + 40]; mov rsi, [rip + g_cfg_port]; call sb_uint
     lea rdi, [rip + inotify_th_path]; mov rsi, [rsp + 40 + SB_LEN]; call log_slice
@@ -772,6 +786,7 @@ server_run:
     jl .Lsr_loop
     mov r15, rax
     call sweep_idle_conns
+    call stats_flush_dirty
     jmp .Lsr_loop
 
 .Lsr_shutdown:
@@ -795,7 +810,10 @@ server_run:
 2:  mov rdi, [rip + g_inotify_fd]; cmp rdi, 0; jl 3f; call sys_close
 3:  mov rdi, [rip + g_epoll_fd];   cmp rdi, 0; jl 4f; call sys_close
 4:  lea rdi, [rip + log_stop]; call log_cstr
-    xor eax, eax
+    call stats_flush_dirty
+    test rax, rax
+    setne al
+    movzx eax, al
     jmp .Lsr_ret
 
 .Lsr_bind_fail:

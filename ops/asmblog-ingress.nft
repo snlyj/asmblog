@@ -1,0 +1,33 @@
+# Host deployment behind a local reverse proxy. Only this table is managed here.
+destroy table inet asmblog_ingress
+table inet asmblog_ingress {
+    set ssh4 {
+        type ipv4_addr
+        flags dynamic,timeout
+        timeout 2m
+        size 16384
+    }
+    set ssh6 {
+        type ipv6_addr
+        flags dynamic,timeout
+        timeout 2m
+        size 16384
+    }
+    chain local_admin {
+        type filter hook output priority filter; policy accept;
+        oifname "lo" tcp dport { 2019, 8080 } meta skuid != { "root", "caddy" } counter reject with tcp reset
+    }
+    chain input {
+        type filter hook input priority -10; policy drop;
+        iifname "lo" accept
+        ct state established,related accept
+        udp sport 67 udp dport 68 accept
+        ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept
+        ct state invalid drop
+        meta l4proto { icmp, ipv6-icmp } accept
+        tcp dport 22 ct state new ip protocol tcp update @ssh4 { ip saddr limit rate over 20/minute burst 30 packets } counter drop
+        tcp dport 22 ct state new meta nfproto ipv6 update @ssh6 { ip6 saddr limit rate over 20/minute burst 30 packets } counter drop
+        tcp dport { 22, 80, 443 } accept
+        udp dport 443 accept
+    }
+}

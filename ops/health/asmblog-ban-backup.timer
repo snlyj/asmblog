@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh encrypted AsmBlog permanent ban backup
+
+[Timer]
+OnCalendar=*-*-* *:00/15:00 UTC
+AccuracySec=30s
+Persistent=yes
+
+[Install]
+WantedBy=timers.target

@@ -10,21 +10,26 @@
 .equ STAT_VIEWS,      136
 .equ STAT_LIKES,      144
 .equ LIKE_WIN_LIMIT,  30       # max 30 likes per 60s window server-wide
+.equ STATS_IO_CAP,    MAX_STATS * 224 + 256   # longest legal slug, two u64s and JSON fields
 
 .section .bss
 .align 8
 g_stats_entries:  .skip MAX_STATS * STAT_ENT_SIZE
 g_stats_cnt:      .quad 0
 g_stats_loaded:   .quad 0
+g_stats_dirty:    .quad 0      # 0 clean, 1 pending, 2 pending after a logged write error
 g_like_win_sec:   .quad 0
 g_like_win_cnt:   .quad 0
-stats_io_buf:     .skip 65536
+stats_io_buf:     .skip STATS_IO_CAP
 stats_slug_buf:   .skip 256
 
 .section .rodata
 st_f_stats:       .asciz "content/stats.txt"
 st_f_stats_tmp:   .asciz "content/.stats.txt.tmp"
 st_d_cnt:         .asciz "content"
+stats_write_error: .asciz "[asmblog] could not write content/stats.txt; counts are still pending\n"
+stats_read_error:  .ascii "{\"error\":\"statistics unavailable\"}"
+.equ stats_read_error_len, . - stats_read_error
 st_hdr_ns:        .asciz "\r\nCache-Control: no-store"
 st_hdr_rl:        .asciz "\r\nCache-Control: no-store\r\nRetry-After: 60"
 
@@ -132,7 +137,7 @@ stats_find_or_add:
 # stats_ensure_loaded() -> lazy-loads content/stats.txt once on first request
 stats_ensure_loaded:
     cmp qword ptr [rip + g_stats_loaded], 0
-    jne .Lsel_done
+    jne .Lsel_already_loaded
     push rbx
     push r12
     push r13
@@ -140,20 +145,23 @@ stats_ensure_loaded:
     push r15
     sub rsp, 16           # 5 pushes + ret = 48, +16 = 64 aligned
 
-    mov qword ptr [rip + g_stats_loaded], 1
     lea rdi, [rip + st_f_stats]
     lea rsi, [rip + stats_io_buf]
-    mov edx, 65535
+    mov edx, STATS_IO_CAP
     call read_file_buf
+    cmp rax, -2                       # ENOENT: a new site has no counters yet
+    je .Lsel_complete
     test rax, rax
-    jle .Lsel_ret
+    js .Lsel_ret
+    cmp rax, STATS_IO_CAP
+    jae .Lsel_too_large
 
     lea r12, [rip + stats_io_buf]     # cur ptr
     lea r13, [r12 + rax]              # end ptr
 
 .Lsel_line:
     cmp r12, r13
-    jae .Lsel_ret
+    jae .Lsel_complete
     # Find end of line
     mov rdi, r12
     mov rsi, r13
@@ -260,6 +268,12 @@ stats_ensure_loaded:
     mov r12, r15
     jmp .Lsel_line
 
+.Lsel_too_large:
+    mov rax, -1
+    jmp .Lsel_ret
+.Lsel_complete:
+    mov qword ptr [rip + g_stats_loaded], 1
+    xor eax, eax
 .Lsel_ret:
     add rsp, 16
     pop r15
@@ -267,25 +281,30 @@ stats_ensure_loaded:
     pop r13
     pop r12
     pop rbx
-.Lsel_done:
     ret
 
-# stats_save() -> atomically writes content/stats.txt
-stats_save:
+.Lsel_already_loaded:
+    xor eax, eax
+    ret
+
+# Flush a complete snapshot. The server calls this every five seconds, at backup, and at shutdown.
+.globl stats_flush_dirty
+stats_flush_dirty:
+    xor eax, eax
+    cmp qword ptr [rip + g_stats_dirty], 0
+    je .Lssv_return
     push rbx
     push r12
     sub rsp, 40           # [rsp+0..23]=sbuf (2 pushes + ret = 24, +40 = 64 aligned)
 
     mov rdi, rsp
     lea rsi, [rip + stats_io_buf]
-    mov edx, 65535
+    mov edx, STATS_IO_CAP
     call sb_init
 
     xor ebx, ebx
 .Lssv_loop:
     cmp rbx, [rip + g_stats_cnt]
-    jae .Lssv_write
-    cmp qword ptr [rsp + SB_LEN], 65300
     jae .Lssv_write
     imul rax, rbx, STAT_ENT_SIZE
     lea r12, [rip + g_stats_entries]
@@ -306,11 +325,33 @@ stats_save:
     lea rdx, [rip + stats_io_buf]
     mov rcx, [rsp + SB_LEN]
     call write_file_atomic
+    test rax, rax
+    js .Lssv_failed
+    mov qword ptr [rip + g_stats_dirty], 0
+    jmp .Lssv_done
+.Lssv_failed:
+    cmp qword ptr [rip + g_stats_dirty], 2
+    je .Lssv_done
+    mov qword ptr [rip + g_stats_dirty], 2
+    mov rbx, rax
+    lea rdi, [rip + stats_write_error]
+    call log_cstr
+    mov rax, rbx
 
+.Lssv_done:
     add rsp, 40
     pop r12
     pop rbx
+.Lssv_return:
     ret
+
+stats_send_unavailable:
+    lea rsi, [rip + st_500]
+    lea rdx, [rip + ct_json]
+    lea rcx, [rip + stats_read_error]
+    mov r8d, stats_read_error_len
+    lea r9, [rip + st_hdr_ns]
+    jmp http_send_resp
 
 # stats_send_one(rdi=conn, rsi=slug_ptr, rdx=slug_len, rcx=views, r8=likes)
 stats_send_one:
@@ -351,7 +392,36 @@ stats_send_one:
     pop r12
     ret
 
-# GET /api/stats -> returns site-wide totals & per-post views/likes
+# rdi=slug, rsi=length, rdx=request or NULL for the public aggregate
+stats_visible_post:
+    push rdx
+    xor edx, edx
+    call store_find_post
+    pop rdi
+    test rax, rax
+    jz .Lstats_hidden
+    cmp qword ptr [rax + POST_PASS_LEN], 0
+    je .Lstats_public
+    test rdi, rdi
+    jz .Lstats_hidden
+    mov rsi, rax
+    jmp post_is_unlocked
+.Lstats_public:
+    mov eax, 1
+    ret
+.Lstats_hidden:
+    xor eax, eax
+    ret
+
+stats_send_missing:
+    lea rsi, [rip + st_404]
+    lea rdx, [rip + ct_json]
+    lea rcx, [rip + j_err_not_found]
+    mov r8d, j_err_not_found_len
+    lea r9, [rip + st_hdr_ns]
+    jmp http_send_resp
+
+# GET /api/stats -> public totals & per-post views/likes
 .globl handle_stats_all
 handle_stats_all:
     push rbx
@@ -359,12 +429,18 @@ handle_stats_all:
     push r13
     push r14
     push r15
-    sub rsp, 32           # 5 pushes + ret = 48, +32 = 80 aligned
+    sub rsp, 32 + MAX_STATS         # sbuf and one visibility byte per entry
     mov r12, rdi
 
     call stats_ensure_loaded
+    test rax, rax
+    jns .Lhsa_loaded
+    mov rdi, r12
+    call stats_send_unavailable
+    jmp .Lhsa_ret
+.Lhsa_loaded:
 
-    # Sum totals across all entries
+    # Filter once so the reported totals and post list agree.
     xor r13d, r13d        # total_views
     xor r14d, r14d        # total_likes
     xor ebx, ebx
@@ -372,14 +448,23 @@ handle_stats_all:
     cmp rbx, [rip + g_stats_cnt]
     jae .Lhsa_build
     imul rax, rbx, STAT_ENT_SIZE
-    lea r8, [rip + g_stats_entries]
-    add r13, [r8 + rax + STAT_VIEWS]
-    add r14, [r8 + rax + STAT_LIKES]
+    lea r15, [rip + g_stats_entries]
+    add r15, rax
+    mov rdi, r15
+    mov rsi, [r15 + STAT_SLUG_LEN]
+    xor edx, edx
+    call stats_visible_post
+    mov [rsp + rbx + 32], al
+    test eax, eax
+    jz .Lhsa_sum_next
+    add r13, [r15 + STAT_VIEWS]
+    add r14, [r15 + STAT_LIKES]
+.Lhsa_sum_next:
     inc rbx
     jmp .Lhsa_sum
 
 .Lhsa_build:
-    mov rdi, rsp; lea rsi, [rip + stats_io_buf]; mov edx, 65535; call sb_init
+    mov rdi, rsp; lea rsi, [rip + stats_io_buf]; mov edx, STATS_IO_CAP; call sb_init
     mov rdi, rsp; lea rsi, [rip + js_all_1]; mov edx, js_all_1_len; call sb_mem
     mov rdi, rsp; mov rsi, r13; call sb_uint
     mov rdi, rsp; lea rsi, [rip + js_all_2]; mov edx, js_all_2_len; call sb_mem
@@ -387,15 +472,17 @@ handle_stats_all:
     mov rdi, rsp; lea rsi, [rip + js_all_3]; mov edx, js_all_3_len; call sb_mem
 
     xor ebx, ebx
+    xor r13d, r13d        # records emitted
 .Lhsa_loop:
     cmp rbx, [rip + g_stats_cnt]
     jae .Lhsa_end
-    cmp qword ptr [rsp + SB_LEN], 65200
-    jae .Lhsa_end
-    test rbx, rbx
+    cmp byte ptr [rsp + rbx + 32], 0
+    je .Lhsa_next
+    test r13, r13
     jz .Lhsa_first
     mov rdi, rsp; mov esi, ','; call sb_byte
 .Lhsa_first:
+    inc r13
     imul rax, rbx, STAT_ENT_SIZE
     lea r15, [rip + g_stats_entries]
     add r15, rax
@@ -406,6 +493,7 @@ handle_stats_all:
     mov rdi, rsp; lea rsi, [rip + js_one_3]; mov edx, js_one_3_len; call sb_mem
     mov rdi, rsp; mov rsi, [r15 + STAT_LIKES]; call sb_uint
     mov rdi, rsp; mov esi, '}'; call sb_byte
+.Lhsa_next:
     inc rbx
     jmp .Lhsa_loop
 
@@ -419,7 +507,8 @@ handle_stats_all:
     lea r9, [rip + st_hdr_ns]
     call http_send_resp
 
-    add rsp, 32
+.Lhsa_ret:
+    add rsp, 32 + MAX_STATS
     pop r15
     pop r14
     pop r13
@@ -430,14 +519,23 @@ handle_stats_all:
 # GET /api/stats/:slug -> returns views & likes for one post without incrementing
 .globl handle_stats_one
 handle_stats_one:
+    push rbx
     push r12
     push r13
     push r14
+    sub rsp, 8
     mov r12, rdi
+    mov rbx, rsi
     mov r13, [rsi + REQ_PARAM_PTR]
     mov r14, [rsi + REQ_PARAM_LEN]
 
     call stats_ensure_loaded
+    test rax, rax
+    jns .Lhso_loaded
+    mov rdi, r12
+    call stats_send_unavailable
+    jmp .Lhso_ret
+.Lhso_loaded:
 
     mov rdi, r13
     mov rsi, r14
@@ -456,6 +554,16 @@ handle_stats_one:
 .Lhso_find:
     mov rdi, r13
     mov rsi, r14
+    mov rdx, rbx
+    call stats_visible_post
+    test eax, eax
+    jnz .Lhso_read
+    mov rdi, r12
+    call stats_send_missing
+    jmp .Lhso_ret
+.Lhso_read:
+    mov rdi, r13
+    mov rsi, r14
     xor edx, edx
     call stats_find_or_add
     xor ecx, ecx
@@ -471,9 +579,11 @@ handle_stats_one:
     call stats_send_one
 
 .Lhso_ret:
+    add rsp, 8
     pop r14
     pop r13
     pop r12
+    pop rbx
     ret
 
 # stats_hit_common(rdi=conn, rsi=&req, rdx=is_like)
@@ -489,6 +599,12 @@ stats_hit_common:
     mov rbx, rdx          # is_like
 
     call stats_ensure_loaded
+    test rax, rax
+    jns .Lshc_loaded
+    mov rdi, r12
+    call stats_send_unavailable
+    jmp .Lshc_ret
+.Lshc_loaded:
 
     # Rate-limit likes (max LIKE_WIN_LIMIT per 60s window)
     test rbx, rbx
@@ -542,17 +658,12 @@ stats_hit_common:
     # Only count views/likes on real PUBLISHED posts (blocks junk pollution & draft probing!)
     mov rdi, r14
     mov rsi, r15
-    xor edx, edx
-    call store_find_post
-    test rax, rax
+    mov rdx, r13
+    call stats_visible_post
+    test eax, eax
     jnz .Lshc_inc
     mov rdi, r12
-    lea rsi, [rip + st_404]
-    lea rdx, [rip + ct_json]
-    lea rcx, [rip + j_err_not_found]
-    mov r8d, j_err_not_found_len
-    lea r9, [rip + st_hdr_ns]
-    call http_send_resp
+    call stats_send_missing
     jmp .Lshc_ret
 
 .Lshc_inc:
@@ -581,7 +692,10 @@ stats_hit_common:
     inc qword ptr [r13 + STAT_LIKES]
 
 .Lshc_save:
-    call stats_save
+    cmp qword ptr [rip + g_stats_dirty], 0
+    jne .Lshc_send_count
+    mov qword ptr [rip + g_stats_dirty], 1
+.Lshc_send_count:
     mov rdi, r12
     mov rsi, r14
     mov rdx, r15

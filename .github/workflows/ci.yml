@@ -16,8 +16,8 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install GNU binutils
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq binutils
+      - name: Install build and test dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq binutils gcc libc6-dev libargon2-dev caddy
 
       - name: Assemble stripped static x86-64 binary
         run: |
@@ -27,7 +27,16 @@ jobs:
           readelf -d asmblog | (! grep -q NEEDED)
 
       - name: Run full automated test suite
-        run: python3 tests/test_all.py
+        run: |
+          python3 tests/test_all.py
+          python3 tests/test_cli_publish.py
+          python3 tests/test_backup_stats.py
+          python3 tests/test_login_sources.py
+          python3 tests/test_passwords.py
+          python3 tests/test_visitors.py
+          python3 tests/test_studio_mfa.py
+          python3 tests/test_studio_phone.py
+          python3 tests/test_media_visibility.py
 
       - name: Package release artifacts
         if: startsWith(github.ref, 'refs/tags/v')

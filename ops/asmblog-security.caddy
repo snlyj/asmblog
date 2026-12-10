@@ -1,0 +1,172 @@
+# Render SITE_ORIGIN and BACKEND_ADDR for the target site before importing.
+log {
+	output file /var/log/caddy/asmblog-access.log {
+		roll_size 5MiB
+		roll_keep 3
+		roll_keep_for 168h
+	}
+	format filter {
+		wrap json
+		fields {
+			request>headers delete
+			resp_headers delete
+			request>uri regexp "^/[.]well-known/asmblog-watch/.*$|[?].*$|^/__verify/(image|audio)/.*$" ""
+			request>remote_port delete
+			request>remote_ip ip_mask {
+				ipv4 24
+				ipv6 56
+			}
+			request>client_ip delete
+		}
+	}
+}
+header {
+	-Server
+	-X-AsmBlog-Password-Failure
+	-X-AsmBlog-Password-Success
+	-X-AsmBlog-Password-Reply
+	X-Content-Type-Options nosniff
+	X-Frame-Options DENY
+	Referrer-Policy same-origin
+	Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+	defer
+}
+header ?Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: http: data: blob:; font-src 'self' data:; media-src 'self' https: http: blob:; connect-src 'self'; frame-src https://giscus.app; manifest-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'"
+# These root-level files and conventional script entry points have no blog routes.
+@unservedFiles {
+	# Detailed health metrics are available on the local application listener only.
+	path /healthz /healthz/
+	path /api/internal /api/internal/*
+	path /internal/studio-phone
+	path /.git /.git/* /.hg /.hg/* /.svn /.svn/*
+	path /.env /.env.* /.htaccess /.htpasswd /config.ini
+	path /wp-login.php /wp-config.php /wp-admin/install.php /xmlrpc.php /phpinfo.php
+}
+@crossSiteWrite {
+	path /api/*
+	method POST PUT PATCH DELETE
+	header Sec-Fetch-Site cross-site
+}
+@foreignWrite {
+	path /api/*
+	method POST PUT PATCH DELETE
+	header Origin *
+	not header Origin SITE_ORIGIN
+}
+@studioWrite {
+	path /api/studio/*
+	method POST PUT PATCH DELETE
+	not path /api/studio/login
+}
+@smallBody {
+	path /api/studio/login /api/post/unlock /api/stats/view /api/stats/like
+}
+@visitorManagement path /api/studio/visitors
+@studioPhone path /api/studio/phone
+route {
+	# Capture only properly formed credentials. Scrub them before any proxy,
+	# including the availability monitor. The blog still receives its own cookies.
+	@studioCode header_regexp studioCode X-AsmBlog-Studio-Code ^[0-9]{6}$
+	vars @studioCode studio_code {http.regexp.studioCode.0}
+	request_header -X-AsmBlog-Studio-Code
+	request_header -X-AsmBlog-Studio-Phone
+	@phoneCookie header_regexp phoneCookie Cookie "(?:^|;)[[:blank:]]*__Host-asm_studio_phone=([0-9a-f]{64})(?:[[:blank:]]*;|[[:blank:]]*$)"
+	vars @phoneCookie studio_phone {http.regexp.phoneCookie.1}
+	# Caddy 2.6 requires a nonempty replacement argument. Group 1 is empty.
+	request_header Cookie "()(?:^|;)[[:blank:]]*__Host-asm_studio_phone[[:blank:]]*=[^;]*" "$1"
+	request_header Cookie "^()[[:blank:]]*;[[:blank:]]*" "$1"
+	import /etc/caddy/asmblog-watch-*.route
+	@publicRobots {
+		method GET HEAD
+		path_regexp publicRobots ^/robots[.]txt$
+	}
+	handle @publicRobots {
+		header Content-Type "text/plain; charset=utf-8"
+		respond "Sitemap: SITE_ORIGIN/sitemap.xml
+"
+	}
+	handle @unservedFiles {
+		header Cache-Control "private, no-store"
+		respond 404
+	}
+	import /etc/caddy/asmblog-trafficgate.caddy
+	respond @crossSiteWrite 403
+	respond @foreignWrite 403
+	handle @studioPhone {
+		route {
+			request_body {
+				max_size 2KiB
+			}
+			forward_auth BACKEND_ADDR {
+				uri /api/studio/session?
+				header_up X-AsmBlog-Client-IP {http.request.remote.host}
+				header_up -X-AsmBlog-Visitor-Set
+			}
+			rewrite * /internal/studio-phone
+			reverse_proxy 127.0.0.1:8091 {
+				header_up X-AsmBlog-Client-IP {http.request.remote.host}
+				header_up X-AsmBlog-Visitors-Admin {env.ASMBLOG_VISITOR_ADMIN}
+				header_up X-AsmBlog-Studio-Phone {http.vars.studio_phone}
+				header_up X-AsmBlog-Studio-Code {http.vars.studio_code}
+				header_up -Cookie
+				header_up -Authorization
+				header_up -X-AsmBlog-Visitor-Set
+				header_down Cache-Control "private, no-store"
+			}
+		}
+	}
+	handle @visitorManagement {
+		route {
+			request_body {
+				max_size 2KiB
+			}
+			forward_auth BACKEND_ADDR {
+				uri /api/studio/session
+				header_up X-AsmBlog-Client-IP {http.request.remote.host}
+				header_up -X-AsmBlog-Visitor-Set
+			}
+			rewrite * /internal/visitors/list
+			reverse_proxy 127.0.0.1:8091 {
+				header_up X-AsmBlog-Client-IP {http.request.remote.host}
+				header_up X-AsmBlog-Visitors-Admin {env.ASMBLOG_VISITOR_ADMIN}
+				header_up Cookie "__Host-asm_visitor={http.request.cookie.__Host-asm_visitor}"
+				header_up -Authorization
+				header_up -X-AsmBlog-Visitor-Set
+				header_down Cache-Control "private, no-store"
+			}
+		}
+	}
+	request_body @smallBody {
+		max_size 16KiB
+	}
+	request_body {
+		max_size 4000000
+	}
+	forward_auth @studioWrite BACKEND_ADDR {
+		uri /api/studio/session
+		header_up X-AsmBlog-Client-IP {http.request.remote.host}
+		header_up -X-AsmBlog-Visitor-Set
+	}
+	reverse_proxy BACKEND_ADDR {
+		header_up X-AsmBlog-Client-IP {http.request.remote.host}
+		header_up -X-AsmBlog-Visitor-Set
+		# Only the application's actual password comparison emits these headers.
+		# The internal GET carries neither the submitted password nor the Studio session.
+		@clearedStudioSession header Set-Cookie "asmblog_studio=;*"
+		handle_response @clearedStudioSession {
+			copy_response
+		}
+		@issuedStudioSession header Set-Cookie "asmblog_studio=*"
+		handle_response @issuedStudioSession {
+			import /etc/caddy/asmblog-password-result.route /internal/studio-session? {http.reverse_proxy.header.X-Asmblog-Password-Success} {http.vars.studio_code} issue BACKEND_ADDR {http.vars.studio_phone}
+		}
+		@wrongPassword header X-AsmBlog-Password-Failure *
+		handle_response @wrongPassword {
+			import /etc/caddy/asmblog-password-result.route /internal/password-failure? {http.reverse_proxy.header.X-Asmblog-Password-Failure} - other BACKEND_ADDR -
+		}
+		@correctPassword header X-AsmBlog-Password-Success studio
+		handle_response @correctPassword {
+			import /etc/caddy/asmblog-password-result.route /internal/password-success? studio - other BACKEND_ADDR -
+		}
+	}
+}

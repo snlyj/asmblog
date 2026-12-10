@@ -638,8 +638,8 @@ bind_post_vars:
     lea rdi, [rip + k_title];    mov esi, k_title_len;    mov rdx, [r12 + POST_TITLE_PTR];   mov rcx, [r12 + POST_TITLE_LEN];   call ctx_set
     lea rdi, [rip + k_slug];     mov esi, k_slug_len;     mov rdx, [r12 + POST_SLUG_PTR];    mov rcx, [r12 + POST_SLUG_LEN];    call ctx_set
     lea rdi, [rip + k_date];     mov esi, k_date_len;     mov rdx, [r12 + POST_DATE_PTR];    mov rcx, [r12 + POST_DATE_LEN];    call ctx_set
-    cmp qword ptr [r12 + POST_PASS_LEN], 64
-    je .Lbpv_lock_sum
+    cmp qword ptr [r12 + POST_PASS_LEN], 0
+    jne .Lbpv_lock_sum
     mov rdx, [r12 + POST_SUMMARY_PTR]; mov rcx, [r12 + POST_SUMMARY_LEN]
     jmp .Lbpv_set_sum
 .Lbpv_lock_sum:
@@ -666,8 +666,8 @@ bind_post_vars:
     lea rdi, [rip + k_is_draft]; mov esi, k_is_draft_len; call ctx_set
     xor edx, edx
     xor ecx, ecx
-    cmp qword ptr [r12 + POST_PASS_LEN], 64
-    jne .Lbpv_locked
+    cmp qword ptr [r12 + POST_PASS_LEN], 0
+    je .Lbpv_locked
     lea rdx, [rip + s_one_lit]
     mov ecx, 1
 .Lbpv_locked:
@@ -747,7 +747,17 @@ handlers_sec_cb:
     jae .Lsc_handled
     lea r8, [rip + cur_list_ptrs]
     mov rdi, [r8 + rbx*8]
+    push rdi
     call bind_post_vars
+    pop rax
+    cmp qword ptr [rax + POST_PASS_LEN], 0
+    je .Lsc_card_ready
+    lea rdi, [rip + k_cover]
+    mov esi, k_cover_len
+    xor edx, edx
+    xor ecx, ecx
+    call ctx_set
+.Lsc_card_ready:
     inc qword ptr [rip + g_tctx + TCTX_DEPTH]
     mov rdi, r12
     mov rsi, r13
@@ -1240,8 +1250,8 @@ render_post_page:
     lea rdi, [rip + k_og_title]; mov esi, k_og_title_len
     mov rdx, [r12 + POST_TITLE_PTR]; mov rcx, [r12 + POST_TITLE_LEN]; call ctx_set
 
-    cmp qword ptr [r12 + POST_PASS_LEN], 64
-    je .Lrpp_og_locked
+    cmp qword ptr [r12 + POST_PASS_LEN], 0
+    jne .Lrpp_og_locked
     cmp qword ptr [r12 + POST_SUMMARY_LEN], 0
     je .Lrpp_og_url
     lea rdi, [rip + k_og_desc];  mov esi, k_og_desc_len
@@ -1269,8 +1279,8 @@ render_post_page:
     pop rdx
     call ctx_set
 
-    cmp qword ptr [r12 + POST_PASS_LEN], 64
-    je .Lrpp_bind
+    cmp qword ptr [r12 + POST_PASS_LEN], 0
+    jne .Lrpp_bind
     cmp qword ptr [r12 + POST_COVER_LEN], 0
     je .Lrpp_bind
     lea rdi, [rip + render_og_img]
@@ -1392,8 +1402,8 @@ render_search_page:
     pop r9
     test eax, eax; jnz .Lrsp_hit
     # Never search private summary/body of password-protected posts
-    cmp qword ptr [r9 + POST_PASS_LEN], 64
-    je .Lrsp_next
+    cmp qword ptr [r9 + POST_PASS_LEN], 0
+    jne .Lrsp_next
     push r9
     mov rdi, [r9 + POST_SUMMARY_PTR]; mov rsi, [r9 + POST_SUMMARY_LEN]; mov rdx, r12; mov rcx, r13; call xmemmem_ci
     pop r9
@@ -1460,14 +1470,14 @@ render_search_index_json:
     lea rdi, [rsp + 8]; mov rsi, [r9 + POST_CAT_PTR]; mov rdx, [r9 + POST_CAT_LEN]; call sb_esc_json
     lea rdi, [rsp + 8]; lea rsi, [rip + si_cover]; mov edx, si_cover_len; call sb_mem
     mov r9, [rsp]
-    cmp qword ptr [r9 + POST_PASS_LEN], 64
-    je .Lsi_skip_cov
+    cmp qword ptr [r9 + POST_PASS_LEN], 0
+    jne .Lsi_skip_cov
     lea rdi, [rsp + 8]; mov rsi, [r9 + POST_COVER_PTR]; mov rdx, [r9 + POST_COVER_LEN]; call sb_esc_json
 .Lsi_skip_cov:
     lea rdi, [rsp + 8]; lea rsi, [rip + si_sum]; mov edx, si_sum_len; call sb_mem
     mov r9, [rsp]
-    cmp qword ptr [r9 + POST_PASS_LEN], 64
-    je .Lsi_skip_sum
+    cmp qword ptr [r9 + POST_PASS_LEN], 0
+    jne .Lsi_skip_sum
     lea rdi, [rsp + 8]; mov rsi, [r9 + POST_SUMMARY_PTR]; mov rdx, [r9 + POST_SUMMARY_LEN]; call sb_esc_json
 .Lsi_skip_sum:
     lea rdi, [rsp + 8]; lea rsi, [rip + si_end]; mov edx, si_end_len; call sb_mem
@@ -1608,8 +1618,8 @@ handle_post:
     jz .Lhpo_try_draft
     mov rbx, rax
     mov r14, rdx
-    cmp qword ptr [rbx + POST_PASS_LEN], 64
-    je .Lhpo_locked_post
+    cmp qword ptr [rbx + POST_PASS_LEN], 0
+    jne .Lhpo_locked_post
     mov rdi, rbx
     mov rsi, r14
     xor edx, edx
@@ -1849,10 +1859,26 @@ serve_content_json:
 
 .globl handle_gallery_json
 handle_gallery_json:
-    lea rsi, [rip + p_gallery_json]
-    lea rdx, [rip + j_empty_arr]
-    mov ecx, 2
-    jmp serve_content_json
+    push rdi
+    call render_public_gallery
+    pop rdi
+    test rax, rax
+    js .Lgallery_unavailable
+    mov rdx, rax
+    lea rsi, [rip + g_render_page]
+    lea rcx, [rip + ct_json]
+    jmp send_200_ct_nocache
+.Lgallery_unavailable:
+    lea rsi, [rip + .Lgallery_500]
+    lea rdx, [rip + .Lgallery_message]
+    jmp http_send_error
+
+.pushsection .rodata
+.Lgallery_500: .asciz "500 Internal Server Error"
+.Lgallery_message: .asciz "Gallery unavailable"
+.popsection
+
+.include "gallery_public.inc"
 
 .globl handle_bgm_json
 handle_bgm_json:
