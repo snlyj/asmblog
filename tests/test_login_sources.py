@@ -82,13 +82,14 @@ def check(directory):
     shim = directory / "fixture.s"
     shim.write_text(SHIM)
     objs = []
-    for src in [shim, SRC / "config.s", SRC / "mem.s", SRC / "markdown.s", SRC / "syscall.s", SRC / "http.s"]:
+    for src in [shim, SRC / "config.s", SRC / "mem.s", SRC / "markdown.s", SRC / "syscall.s",
+                SRC / "http.s", SRC / "sha256.s"]:
         obj = directory / (src.stem + ".o")
         subprocess.run(["as", "--64", "-I", SRC, "-o", obj, src], check=True)
         objs.append(obj)
     libpath = directory / "fixture.so"
-    subprocess.run(["ld", "-shared", "-Bsymbolic", "-z", "defs", "-z", "noexecstack",
-                    "--wrap=mono_sec", "-o", libpath, *objs], check=True)
+    subprocess.run(["cc", "-std=c11", "-fPIC", "-shared", "-Wl,-Bsymbolic,-z,defs,-z,noexecstack",
+                    "-Wl,--wrap=mono_sec", "-o", libpath, *objs, SRC / "password.c", "-largon2"], check=True)
     lib = ctypes.CDLL(str(libpath))
     lib.set_request.argtypes = [ctypes.c_uint32, ctypes.c_char_p,
                                 ctypes.c_size_t, ctypes.c_uint64]
